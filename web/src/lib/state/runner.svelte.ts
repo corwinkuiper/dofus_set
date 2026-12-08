@@ -17,15 +17,12 @@ function buildRequest(build: Build): Omit<OptimiseRequest, "iterations" | "initi
     minimums[row.stat] = row.min;
   }
 
-  const slotItems = build.slots.map((s) => (s ? catalogue.resolve(s.item) : undefined));
+  const slotItems = build.slots.map((s) => catalogue.get(s?.item));
   const groups = EXCLUDE_GROUPS.filter((g) => build.excludeGroups[g.key]);
   const banned = new Set<number>();
-  for (const ref of build.excluded) {
-    const item = catalogue.resolve(ref);
-    if (item) banned.add(item.dofusId);
-  }
+  for (const id of build.excluded) banned.add(id);
   if (groups.length > 0) {
-    for (const item of catalogue.all()) if (groups.some((g) => g.test(item))) banned.add(item.dofusId);
+    for (const item of catalogue.all()) if (groups.some((g) => g.test(item))) banned.add(item.id);
   }
 
   return {
@@ -33,7 +30,7 @@ function buildRequest(build: Build): Omit<OptimiseRequest, "iterations" | "initi
     targets,
     minimums,
     maxLevel: build.level,
-    initialItems: slotItems.map((x) => x?.dofusId ?? null),
+    initialItems: slotItems.map((x) => x?.id ?? null),
     fixedItems: build.slots.flatMap((s, i) => (s?.locked && slotItems[i] ? [i] : [])),
     bannedItems: [...banned].sort((a, b) => a - b),
     apExo: build.exos.ap,

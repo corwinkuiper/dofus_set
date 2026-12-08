@@ -1,11 +1,11 @@
 #![deny(clippy::all)]
 
 use dofus_characteristics::Stat;
-use dofus_items::{NicheItemIndex, ITEMS};
+use dofus_items::{Items, NicheItemIndex};
 use dofus_set::{config, dofus_set::Optimiser};
 
 fn main() {
-    let items = &ITEMS;
+    let items = &load_items();
 
     let mut weights = [0.0; 51];
     weights[Stat::Power as usize] = 1.0;
@@ -38,6 +38,13 @@ fn main() {
         let sets = final_state.sets(items);
         println!("Set Energy: {}", -final_state.energy(&config, items, &sets));
     }
+}
+
+fn load_items() -> Items {
+    let dir = std::env::var("DOFUS_DATA").unwrap_or_else(|_| "data".into());
+    let data = dofus_items::dofusdude::from_dir(std::path::Path::new(&dir))
+        .unwrap_or_else(|e| panic!("could not read item data from {dir}/ ({e}); run `just fetch-data`"));
+    Items::new(&data)
 }
 
 #[cfg(not(target_env = "msvc"))]

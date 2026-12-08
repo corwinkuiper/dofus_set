@@ -5,10 +5,10 @@ use ::dofus_set::{
     dofus_set::{Optimiser, State},
 };
 use dofus_characteristics::{Characteristic, Stat};
-use dofus_items::{Item, Items, NicheItemIndex, ITEMS};
+use dofus_items::{Item, Items, NicheItemIndex};
 
 fn main() {
-    let items = &ITEMS;
+    let items = &load_items();
 
     let mut weights = [0.0; 51];
     weights[Stat::Power as usize] = 1.0;
@@ -42,11 +42,18 @@ fn main() {
     println!("Set Energy: {}", -final_state.energy(&config, items, &sets));
 }
 
+fn load_items() -> Items {
+    let dir = std::env::var("DOFUS_DATA").unwrap_or_else(|_| "data".into());
+    let data = dofus_items::dofusdude::from_dir(std::path::Path::new(&dir))
+        .unwrap_or_else(|e| panic!("could not read item data from {dir}/ ({e}); run `just fetch-data`"));
+    Items::new(&data)
+}
+
 pub fn print_state(state: &State, config: &config::Config, items: &Items) {
-    let mut last_state_name = "";
+    let mut last_state_name = String::new();
 
     for item in state.set().flatten().map(|idx| &items[idx]) {
-        let state_name = item.item_type;
+        let state_name = format!("{:?}", item.item_type);
         if state_name != last_state_name {
             println!("{state_name}");
             println!("-----------------------------");

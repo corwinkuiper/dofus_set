@@ -3,22 +3,12 @@ use std::{
     ops::{AddAssign, Index, IndexMut, SubAssign},
 };
 
-use proc_macro2::TokenStream;
-use quote::{quote, ToTokens, TokenStreamExt};
-use serde::Serialize;
-use thiserror::Error;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug)]
-pub struct Characteristic([i32; 51]);
+pub const STAT_COUNT: usize = 51;
 
-impl ToTokens for Characteristic {
-    fn to_tokens(&self, tokens: &mut TokenStream) {
-        let values = &self.0;
-        tokens.append_all(quote! {
-            Characteristic::new_from_raw([#(#values),*])
-        })
-    }
-}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Characteristic([i32; STAT_COUNT]);
 
 impl Serialize for Characteristic {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
@@ -43,104 +33,103 @@ impl IndexMut<Stat> for Characteristic {
     }
 }
 
-pub trait Restriction: Debug {
-    fn accepts(&self, characteristics: &Characteristic, set_bonus: i32) -> i32;
+/// An item's equip conditions. `accepts` returns how badly the conditions are
+/// broken: 0 when they are met, larger the further away the set is.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Restriction {
+    #[default]
+    None,
+    All {
+        of: Vec<Restriction>,
+    },
+    Any {
+        of: Vec<Restriction>,
+    },
+    Stat {
+        stat: Stat,
+        op: Operator,
+        value: i32,
+    },
+    /// Compared against the total number of active set bonuses.
+    SetBonus {
+        op: Operator,
+        value: i32,
+    },
 }
 
-#[derive(Debug)]
-pub enum BooleanOperator {
-    And,
-    Or,
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Operator {
+    #[serde(rename = ">")]
+    GreaterThan,
+    #[serde(rename = "<")]
+    LessThan,
 }
 
-#[derive(Debug)]
-pub struct RestrictionSet {
-    pub operator: BooleanOperator,
-    pub restrictions: &'static [&'static (dyn Restriction + Sync + Send)],
-}
-
-impl Restriction for RestrictionSet {
-    fn accepts(&self, characteristics: &Characteristic, set_bonus: i32) -> i32 {
-        match self.operator {
-            BooleanOperator::And => self
-                .restrictions
-                .iter()
-                .map(|restriction| restriction.accepts(characteristics, set_bonus))
-                .sum(),
-            BooleanOperator::Or => self
-                .restrictions
-                .iter()
-                .map(|restriction| restriction.accepts(characteristics, set_bonus))
-                .max()
-                .unwrap(),
+impl Operator {
+    /// How far `actual` is from satisfying `actual <op> value`.
+    fn shortfall(self, actual: i32, value: i32) -> i32 {
+        match self {
+            Operator::GreaterThan => ((value + 1) - actual).max(0),
+            Operator::LessThan => (actual - (value - 1)).max(0),
         }
     }
 }
 
-#[derive(Debug)]
-pub enum Operator {
-    GreaterThan,
-    LessThan,
-}
-
-#[derive(Debug)]
-pub struct RestrictionLeaf {
-    pub operator: Operator,
-    pub stat: Stat,
-    pub value: i32,
-}
-
-impl Restriction for RestrictionLeaf {
-    fn accepts(&self, characteristics: &Characteristic, _set_bonus: i32) -> i32 {
-        let value = characteristics[self.stat];
-        let extra_strict = self.stat == Stat::AP || self.stat == Stat::MP;
-        let difference = match self.operator {
-            Operator::GreaterThan => ((self.value + 1) - value).max(0),
-            Operator::LessThan => (value - (self.value - 1)).max(0),
-        };
-
-        let multiplier = if extra_strict { 100 } else { 1 };
-
-        difference * multiplier
+impl Restriction {
+    pub fn is_none(&self) -> bool {
+        matches!(self, Restriction::None)
     }
-}
 
-#[derive(Debug)]
-pub struct SetBonusRestriction {
-    pub operator: Operator,
-    pub value: i32,
-}
-
-impl Restriction for SetBonusRestriction {
-    fn accepts(&self, _characteristics: &Characteristic, set_bonus: i32) -> i32 {
-        let difference = match self.operator {
-            Operator::GreaterThan => ((self.value + 1) - set_bonus).max(0),
-            Operator::LessThan => (set_bonus - (self.value - 1)).max(0),
-        };
-        difference * 100
-    }
-}
-
-#[derive(Debug)]
-pub struct NullRestriction;
-
-impl Restriction for NullRestriction {
-    fn accepts(&self, _characteristics: &Characteristic, _set_bonus: i32) -> i32 {
-        0
+    pub fn accepts(&self, characteristics: &Characteristic, set_bonus: i32) -> i32 {
+        match self {
+            Restriction::None => 0,
+            Restriction::All { of } => of.iter().map(|r| r.accepts(characteristics, set_bonus)).sum(),
+            // Met when any branch is met, so the cost is that of the closest branch.
+            Restriction::Any { of } => of
+                .iter()
+                .map(|r| r.accepts(characteristics, set_bonus))
+                .min()
+                .unwrap_or(0),
+            Restriction::Stat { stat, op, value } => {
+                let multiplier = if matches!(stat, Stat::AP | Stat::MP) { 100 } else { 1 };
+                op.shortfall(characteristics[*stat], *value) * multiplier
+            }
+            Restriction::SetBonus { op, value } => op.shortfall(set_bonus, *value) * 100,
+        }
     }
 }
 
 impl Characteristic {
     pub fn new() -> Self {
-        Self([(0); 51])
+        Self([0; STAT_COUNT])
     }
 
     pub fn iter(&self) -> core::slice::Iter<'_, i32> {
         self.0.iter()
     }
 
-    pub const fn new_from_raw(raw: [i32; 51]) -> Self {
+    pub const fn new_from_raw(raw: [i32; STAT_COUNT]) -> Self {
         Self(raw)
+    }
+
+    /// Builds a characteristic from `(stat, value)` pairs. Repeated stats add up.
+    pub fn from_pairs<'a>(pairs: impl IntoIterator<Item = &'a (Stat, i32)>) -> Self {
+        let mut c = Self::new();
+        for &(stat, value) in pairs {
+            c[stat] += value;
+        }
+        c
+    }
+
+    /// The non-zero stats as `(stat, value)` pairs.
+    pub fn to_pairs(&self) -> Vec<(Stat, i32)> {
+        self.0
+            .iter()
+            .enumerate()
+            .filter(|(_, &v)| v != 0)
+            .map(|(i, &v)| (Stat::from_repr(i).expect("index in range"), v))
+            .collect()
     }
 }
 
@@ -280,33 +269,18 @@ pub enum Stat {
     ResistanceMelee,
 }
 
-#[derive(Error, Debug, PartialEq, Eq)]
-pub enum StatConversionError {
-    #[error("This is intentionally not used as a stat")]
-    IntentionallyIgnored,
-    #[error("This is a new stat that we don't recognise")]
-    Unknown,
+/// Stats are stored and sent as their index.
+impl Serialize for Stat {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_u8(*self as u8)
+    }
 }
 
-impl std::convert::TryFrom<&str> for Stat {
-    type Error = StatConversionError;
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
-        let value = value.to_ascii_lowercase();
-        for (index, stat_name) in STAT_NAMES
-            .iter()
-            .map(|x| x.to_ascii_lowercase())
-            .enumerate()
-        {
-            if *stat_name == value {
-                return Ok(Stat::from_repr(index).expect("If in array, value should be in bounds"));
-            }
-        }
-
-        Err(match value.as_str() {
-            "alignment_level" | "kamas" => StatConversionError::IntentionallyIgnored,
-
-            _ => StatConversionError::Unknown,
-        })
+impl<'de> Deserialize<'de> for Stat {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let index = u8::deserialize(deserializer)?;
+        Stat::from_repr(index as usize)
+            .ok_or_else(|| serde::de::Error::custom(format!("unknown stat {index}")))
     }
 }
 
@@ -333,13 +307,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn stat_convert_from_str() {
-        assert_eq!("Vitality".try_into(), Ok(Stat::Vitality));
-        assert_eq!("Agility".try_into(), Ok(Stat::Agility));
-        assert_eq!("AgIlITY".try_into(), Ok(Stat::Agility));
-    }
-
-    #[test]
     fn stat_convert_to_str() {
         assert_eq!(Stat::Vitality.to_string(), "Vitality");
         assert_eq!(Stat::ResistanceAirFixed.to_string(), "Air Resistance");
@@ -347,12 +314,37 @@ mod tests {
 
     #[test]
     fn less_than_set_restriction_is_correct() {
-        let set_restriction = SetBonusRestriction {
-            operator: Operator::LessThan,
-            value: 3,
-        };
+        let restriction = Restriction::SetBonus { op: Operator::LessThan, value: 3 };
 
-        assert_eq!(set_restriction.accepts(&Characteristic([0; 51]), 2), 0);
-        assert_eq!(set_restriction.accepts(&Characteristic([0; 51]), 3), 100);
+        assert_eq!(restriction.accepts(&Characteristic::new(), 2), 0);
+        assert_eq!(restriction.accepts(&Characteristic::new(), 3), 100);
+    }
+
+    #[test]
+    fn any_is_met_when_one_branch_is_met() {
+        let mut stats = Characteristic::new();
+        stats[Stat::Strength] = 50;
+        let any = Restriction::Any {
+            of: vec![
+                Restriction::Stat { stat: Stat::Strength, op: Operator::GreaterThan, value: 40 },
+                Restriction::Stat { stat: Stat::Agility, op: Operator::GreaterThan, value: 40 },
+            ],
+        };
+        assert_eq!(any.accepts(&stats, 0), 0);
+
+        let all = Restriction::All { of: match any { Restriction::Any { of } => of, _ => unreachable!() } };
+        assert_eq!(all.accepts(&stats, 0), 41);
+    }
+
+    #[test]
+    fn restriction_round_trips_through_json() {
+        let r = Restriction::All {
+            of: vec![
+                Restriction::Stat { stat: Stat::AP, op: Operator::LessThan, value: 12 },
+                Restriction::SetBonus { op: Operator::LessThan, value: 3 },
+            ],
+        };
+        let json = serde_json::to_string(&r).unwrap();
+        assert_eq!(serde_json::from_str::<Restriction>(&json).unwrap(), r);
     }
 }

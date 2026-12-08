@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { assetUrl } from "$lib/data/stats";
   import type { Item } from "$lib/data/types";
   import { store } from "$lib/state/store.svelte";
   import type { Snippet } from "svelte";
@@ -33,7 +32,7 @@
   // Some items in the data have no artwork; show the slot icon instead.
   let broken = $state(false);
   $effect(() => {
-    void item?.imageUrl;
+    void item?.image;
     broken = false;
   });
 </script>
@@ -42,11 +41,11 @@
   <div class="tile" class:highlight class:warn={!!warning}>
     <Popover block wide>
       <div class="body">
-        <img class="art" class:ghost={broken} src={broken ? placeholderIcon : assetUrl(item.imageUrl)} alt="" width="44" height="44" loading="lazy" onerror={() => (broken = true)} />
+        <img class="art" class:ghost={broken} src={broken ? placeholderIcon : item.image} alt="" width="44" height="44" loading="lazy" onerror={() => (broken = true)} />
         <div class="text">
           <span class="name">{item.name[lang]}</span>
           <span class="meta">
-            Lv {item.level} · {item.itemType}
+            Lv {item.level} · {item.typeName[lang]}
             {#if badge}<span class="badge">{badge}</span>{/if}
           </span>
           {#if warning}
@@ -58,7 +57,7 @@
         <div class="pop">
           <strong>{item.name[lang]}</strong>
           <span class="muted">
-            Level {item.level} {item.itemType}{#if item.setName}{" · "}{item.setName[lang]}{/if}
+            Level {item.level} {item.typeName[lang]}{#if item.set}{" · "}{item.set.name[lang]}{/if}
           </span>
           <StatList stats={item.characteristics} />
         </div>

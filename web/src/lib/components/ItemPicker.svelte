@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { assetUrl, formatStat, statIcon } from "$lib/data/stats";
+  import { formatStat, statIcon } from "$lib/data/stats";
   import type { Item } from "$lib/data/types";
   import { catalogue } from "$lib/state/catalogue.svelte";
   import { store } from "$lib/state/store.svelte";
@@ -141,12 +141,12 @@
       {#if catalogue.status === "error"}
         <p class="state">Failed to load items: {catalogue.error}</p>
       {:else if !catalogue.ready}
-        <p class="state">Loading items…</p>
+        <p class="state">{catalogue.step === "downloading" ? "Downloading item data…" : "Loading items…"}</p>
       {:else if results.length === 0}
         <p class="state">No matching items.</p>
       {:else}
         <ul id={listId} role="listbox" aria-label="Items">
-          {#each results as item, i (item.dofusId)}
+          {#each results as item, i (item.id)}
             {@const chosen = isChosen?.(item) ?? false}
             <li
               id="{listId}-{i}"
@@ -158,13 +158,13 @@
               onpointermove={() => (active = i)}
               onkeydown={() => {}}
             >
-              <img src={assetUrl(item.imageUrl)} alt="" width="40" height="40" loading="lazy" onerror={hideBroken} />
+              <img src={item.image} alt="" width="40" height="40" loading="lazy" onerror={hideBroken} />
               <div class="info">
                 <span class="name">
                   {item.name[store.settings.language]}
                   {#if chosen}<span class="chosen"><Icon name="check" size={14} /> {multiple ? "Excluded" : "Current"}</span>{/if}
                 </span>
-                <span class="meta">Lv {item.level} · {item.itemType}{#if item.setName}{" · "}{item.setName[store.settings.language]}{/if}</span>
+                <span class="meta">Lv {item.level} · {item.typeName[store.settings.language]}{#if item.set}{" · "}{item.set.name[store.settings.language]}{/if}</span>
                 <span class="stats">
                   {#each topStats(item) as s (s.index)}
                     <span class:neg={s.value < 0}><img src={statIcon(s.index)} alt="" width="12" height="12" />{formatStat(s.index, s.value)}</span>

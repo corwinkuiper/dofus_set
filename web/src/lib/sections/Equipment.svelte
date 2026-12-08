@@ -5,11 +5,16 @@
   import ItemTile from "$lib/components/ItemTile.svelte";
   import { SLOT_ROWS, SLOTS } from "$lib/data/slots";
   import type { Item } from "$lib/data/types";
-  import { catalogue, toRef } from "$lib/state/catalogue.svelte";
+  import { catalogue } from "$lib/state/catalogue.svelte";
   import { store } from "$lib/state/store.svelte";
   import { toasts } from "$lib/state/toast.svelte";
 
   let build = $derived(store.active);
+
+  /** For labels: the item's name, or something sensible before the data loads. */
+  function nameOf(id: number) {
+    return catalogue.get(id)?.name[store.settings.language] ?? (catalogue.ready ? "unknown item" : "item");
+  }
   let pickerOpen = $state(false);
   let pickerSlot = $state(0);
 
@@ -23,7 +28,7 @@
 
   function pick(item: Item) {
     const current = build.slots[pickerSlot];
-    build.slots[pickerSlot] = { item: toRef(item), locked: current?.locked ?? false };
+    build.slots[pickerSlot] = { item: item.id, locked: current?.locked ?? false };
   }
 
   function clear(slot: number) {
@@ -31,7 +36,7 @@
     const target = build;
     build.slots[slot] = null;
     if (before) {
-      toasts.show(`Removed ${before.item.name}`, { undo: () => (target.slots[slot] = before) });
+      toasts.show(`Removed ${nameOf(before.item)}`, { undo: () => (target.slots[slot] = before) });
     }
   }
 
@@ -67,12 +72,12 @@
     <div class="grid">
       {#each row.slots as slot (slot)}
         {@const entry = build.slots[slot]}
-        {@const item = entry ? catalogue.resolve(entry.item) : undefined}
+        {@const item = catalogue.get(entry?.item)}
         {@const def = SLOTS[slot]}
         {#if entry && !item && catalogue.ready}
-          <ItemTile item={null} placeholder={entry.item.name} placeholderIcon={def.icon} warning="Not in item data">
+          <ItemTile item={null} placeholder="Unknown item" placeholderIcon={def.icon} warning="No longer in the game">
             {#snippet actions()}
-              <button type="button" class="icon-btn" aria-label="Remove {entry.item.name}" onclick={() => clear(slot)}>
+              <button type="button" class="icon-btn" aria-label="Remove {nameOf(entry.item)}" onclick={() => clear(slot)}>
                 <Icon name="x" size={16} />
               </button>
             {/snippet}
@@ -80,7 +85,7 @@
         {:else}
           <ItemTile
             {item}
-            placeholder={entry ? entry.item.name : def.label}
+            placeholder={entry ? nameOf(entry.item) : def.label}
             placeholderIcon={def.icon}
             highlight={entry?.locked}
             warning={item && item.level > build.level ? `Needs level ${item.level}` : undefined}
@@ -92,7 +97,7 @@
                   type="button"
                   class="icon-btn"
                   aria-pressed={entry.locked}
-                  aria-label="{entry.locked ? 'Unlock' : 'Lock'} {entry.item.name}"
+                  aria-label="{entry.locked ? 'Unlock' : 'Lock'} {nameOf(entry.item)}"
                   title={entry.locked ? "Locked" : "Unlocked"}
                   onclick={() => (entry.locked = !entry.locked)}
                 >
@@ -101,7 +106,7 @@
                 <button type="button" class="icon-btn" aria-label="Change {def.label}" title="Change" onclick={() => choose(slot)}>
                   <Icon name="search" size={16} />
                 </button>
-                <button type="button" class="icon-btn" aria-label="Remove {entry.item.name}" title="Remove" onclick={() => clear(slot)}>
+                <button type="button" class="icon-btn" aria-label="Remove {nameOf(entry.item)}" title="Remove" onclick={() => clear(slot)}>
                   <Icon name="x" size={16} />
                 </button>
               {/if}
@@ -118,7 +123,7 @@
   title="Choose {SLOTS[pickerSlot].label.toLowerCase()}"
   slot={pickerSlot}
   maxLevel={build.level}
-  isChosen={(item) => catalogue.resolve(build.slots[pickerSlot]?.item)?.dofusId === item.dofusId}
+  isChosen={(item) => build.slots[pickerSlot]?.item === item.id}
   onpick={pick}
 />
 

@@ -1,7 +1,6 @@
 import { SLOT_COUNT } from "$lib/data/slots";
 import { STAT_COUNT, statIndex } from "$lib/data/stats";
 import type { Item } from "$lib/data/types";
-import type { ItemRef } from "./catalogue.svelte";
 
 export interface StatRow {
   stat: number;
@@ -25,18 +24,19 @@ export interface Spell {
 }
 
 export interface SlotEntry {
-  item: ItemRef;
+  /** Ankama item id. */
+  item: number;
   /** Locked items are never swapped out by the optimiser. */
   locked: boolean;
 }
 
 export const EXCLUDE_GROUPS = [
   { key: "khardboard", label: "Khardboard items", test: (i: Item) => i.name.en.startsWith("Khardboard") },
-  { key: "pet", label: "Pets", test: (i: Item) => i.itemType === "Pet" },
-  { key: "petsmount", label: "Petsmounts", test: (i: Item) => i.itemType === "Petsmount" },
-  { key: "dragoturkey", label: "Dragoturkeys", test: (i: Item) => i.name.en.endsWith("Dragoturkey") },
-  { key: "rhineetle", label: "Rhineetles", test: (i: Item) => i.name.en.endsWith("Rhineetle") },
-  { key: "seemyool", label: "Seemyools", test: (i: Item) => i.name.en.endsWith("Seemyool") },
+  { key: "pet", label: "Pets", test: (i: Item) => i.typeName.en === "Pet" },
+  { key: "petsmount", label: "Petsmounts", test: (i: Item) => i.typeName.en === "Petsmount" },
+  { key: "dragoturkey", label: "Dragoturkeys", test: (i: Item) => i.typeName.en === "Dragoturkey" },
+  { key: "rhineetle", label: "Rhineetles", test: (i: Item) => i.typeName.en === "Rhineetle" },
+  { key: "seemyool", label: "Seemyools", test: (i: Item) => i.typeName.en === "Seemyool" },
 ] as const;
 
 export type ExcludeGroup = (typeof EXCLUDE_GROUPS)[number]["key"];
@@ -51,7 +51,8 @@ export interface Build {
   stats: StatRow[];
   spells: Spell[];
   slots: (SlotEntry | null)[];
-  excluded: ItemRef[];
+  /** Ankama item ids. */
+  excluded: number[];
   excludeGroups: Record<ExcludeGroup, boolean>;
 }
 
@@ -115,9 +116,8 @@ const num = (v: unknown, fallback: number) => (typeof v === "number" && Number.i
 const bool = (v: unknown, fallback: boolean) => (typeof v === "boolean" ? v : fallback);
 const str = (v: unknown, fallback: string) => (typeof v === "string" ? v : fallback);
 
-function itemRef(v: unknown): ItemRef | null {
-  if (!isObj(v) || typeof v.name !== "string") return null;
-  return { id: num(v.id, -1), name: v.name };
+function itemId(v: unknown): number | null {
+  return Number.isInteger(v) && (v as number) >= 0 ? (v as number) : null;
 }
 
 function damageRow(v: unknown): number[] {
@@ -145,8 +145,8 @@ export function sanitiseBuild(raw: unknown, keepId = true): Build {
   const slots = Array.from({ length: SLOT_COUNT }, (_, i): SlotEntry | null => {
     const s = rawSlots[i];
     if (!isObj(s)) return null;
-    const item = itemRef(s.item);
-    return item ? { item, locked: bool(s.locked, false) } : null;
+    const item = itemId(s.item);
+    return item !== null ? { item, locked: bool(s.locked, false) } : null;
   });
 
   const exos = isObj(raw.exos) ? raw.exos : {};
@@ -172,63 +172,11 @@ export function sanitiseBuild(raw: unknown, keepId = true): Build {
         }))
       : [],
     slots,
-    excluded: Array.isArray(raw.excluded) ? raw.excluded.map(itemRef).filter((x) => x !== null) : [],
+    excluded: Array.isArray(raw.excluded) ? [...new Set(raw.excluded.map(itemId).filter((x) => x !== null))] : [],
     excludeGroups: Object.fromEntries(
       Object.entries(base.excludeGroups).map(([k, v]) => [k, bool(groups[k], v)])
     ) as Build["excludeGroups"],
   };
-}
-
-/**
- * Converts the state saved by the previous version of the site, so nobody
- * loses their setup when the new one ships.
- */
-export function migrateLegacy(raw: unknown): Build | null {
-  if (!isObj(raw)) return null;
-  const build = newBuild("My build");
-  build.level = Math.round(Math.min(200, Math.max(1, num(raw.level, 200))));
-
-  const weights = Array.isArray(raw.basicStat) ? raw.basicStat : [];
-  const targets = Array.isArray(raw.targetStat) ? raw.targetStat : [];
-  build.stats = [];
-  for (let i = 0; i < STAT_COUNT; i++) {
-    const weight = num(weights[i], 0);
-    const cap = typeof targets[i] === "number" ? (targets[i] as number) : null;
-    if (weight !== 0 || cap !== null) build.stats.push({ stat: i, weight, min: null, cap });
-  }
-
-  const legacyRef = (v: unknown): ItemRef | null =>
-    isObj(v) && isObj(v.name) && typeof v.name.en === "string" ? { id: num(v.dofusId, -1), name: v.name.en } : null;
-
-  const fixed = Array.isArray(raw.fixedItems) ? raw.fixedItems : [];
-  const initial = Array.isArray(raw.initialItems) ? raw.initialItems : [];
-  build.slots = build.slots.map((_, i) => {
-    const item = legacyRef(initial[i]);
-    return item ? { item, locked: fixed.includes(i) } : null;
-  });
-  build.excluded = (Array.isArray(raw.bannedItems) ? raw.bannedItems : []).map(legacyRef).filter((x) => x !== null);
-
-  build.spells = (Array.isArray(raw.rawSpells) ? raw.rawSpells : []).filter(isObj).map((s, i) => ({
-    ...newSpell(`Spell ${i + 1}`),
-    weight: num(s.weight, 1),
-    normal: damageRow(s.baseDamage),
-    crit: damageRow(s.baseCritDamage),
-    critChance: num(s.baseCritPercent, 0),
-    critModifiable: bool(s.critModifyable, true),
-  }));
-
-  build.exos = { ap: bool(raw.apExo, false), mp: bool(raw.mpExo, false), range: bool(raw.rangeExo, false) };
-  build.multiElement = bool(raw.multiElement, false);
-  build.considerCharacteristics = bool(raw.considerCharacteristicPoints, true);
-  build.excludeGroups = {
-    khardboard: bool(raw.banKhardboard, true),
-    pet: bool(raw.banPet, false),
-    petsmount: bool(raw.banPetsmount, false),
-    dragoturkey: bool(raw.banDragoturkey, false),
-    rhineetle: bool(raw.banRhineetle, false),
-    seemyool: bool(raw.banSeemyool, false),
-  };
-  return build;
 }
 
 // ---------------------------------------------------------------------------

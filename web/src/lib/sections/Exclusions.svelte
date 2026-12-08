@@ -5,28 +5,33 @@
   import ItemTile from "$lib/components/ItemTile.svelte";
   import type { Item } from "$lib/data/types";
   import { EXCLUDE_GROUPS } from "$lib/state/build";
-  import { catalogue, toRef } from "$lib/state/catalogue.svelte";
+  import { catalogue } from "$lib/state/catalogue.svelte";
   import { store } from "$lib/state/store.svelte";
   import { toasts } from "$lib/state/toast.svelte";
 
   let build = $derived(store.active);
+
+  /** For labels: the item's name, or something sensible before the data loads. */
+  function nameOf(id: number) {
+    return catalogue.get(id)?.name[store.settings.language] ?? (catalogue.ready ? "unknown item" : "item");
+  }
   let pickerOpen = $state(false);
 
   function indexOf(item: Item) {
-    return build.excluded.findIndex((r) => catalogue.resolve(r)?.dofusId === item.dofusId);
+    return build.excluded.indexOf(item.id);
   }
 
   function toggle(item: Item) {
     const i = indexOf(item);
     if (i >= 0) build.excluded.splice(i, 1);
-    else build.excluded.push(toRef(item));
+    else build.excluded.push(item.id);
   }
 
   function remove(index: number) {
-    const [ref] = build.excluded.splice(index, 1);
+    const [id] = build.excluded.splice(index, 1);
     const target = build;
-    toasts.show(`${ref.name} no longer excluded`, {
-      undo: () => target.excluded.splice(Math.min(index, target.excluded.length), 0, ref),
+    toasts.show(`${nameOf(id)} no longer excluded`, {
+      undo: () => target.excluded.splice(Math.min(index, target.excluded.length), 0, id),
     });
   }
 
@@ -64,10 +69,10 @@
     <p class="empty">No items excluded.</p>
   {:else}
     <div class="grid">
-      {#each build.excluded as ref, i (ref.name)}
-        <ItemTile item={catalogue.resolve(ref)} placeholder={ref.name}>
+      {#each build.excluded as id, i (id)}
+        <ItemTile item={catalogue.get(id)} placeholder={catalogue.ready ? "Unknown item" : "Loading…"}>
           {#snippet actions()}
-            <button type="button" class="icon-btn" aria-label="Stop excluding {ref.name}" title="Remove" onclick={() => remove(i)}>
+            <button type="button" class="icon-btn" aria-label="Stop excluding {nameOf(id)}" title="Remove" onclick={() => remove(i)}>
               <Icon name="x" size={16} />
             </button>
           {/snippet}

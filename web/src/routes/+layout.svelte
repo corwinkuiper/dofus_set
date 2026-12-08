@@ -3,6 +3,7 @@
   import { page } from "$app/state";
   import { resolve } from "$app/paths";
   import Toasts from "$lib/components/Toasts.svelte";
+  import { catalogue } from "$lib/state/catalogue.svelte";
   import { store } from "$lib/state/store.svelte";
 
   let { children } = $props();
@@ -37,9 +38,26 @@
   {@render children()}
 </main>
 
+<footer class="bottom">
+  <div class="inner">
+    <span>
+      Item data from <a href="https://dofusdu.de" target="_blank" rel="noreferrer">dofusdu.de</a>{#if catalogue.version}, game version {catalogue.version}{#if catalogue.offline}{" "}(saved copy: dofusdu.de is unreachable){/if}{/if}.
+    </span>
+  </div>
+</footer>
+
 <Toasts />
 
 <style>
+  .bottom {
+    color: var(--muted);
+    font-size: 0.8125rem;
+  }
+
+  .bottom .inner {
+    padding-block: 16px 24px;
+  }
+
   .skip {
     position: absolute;
     left: -9999px;

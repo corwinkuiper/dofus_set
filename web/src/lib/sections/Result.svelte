@@ -6,7 +6,7 @@
   import { SLOT_ROWS, SLOTS } from "$lib/data/slots";
   import { CHARACTERISTIC_POINTS, formatStat, STAT_GROUPS, statIcon, statIndex, statLabel } from "$lib/data/stats";
   import type { Item, OptimiseResult } from "$lib/data/types";
-  import { catalogue, toRef } from "$lib/state/catalogue.svelte";
+  import { catalogue } from "$lib/state/catalogue.svelte";
   import { requestKey, runner } from "$lib/state/runner.svelte";
   import { store } from "$lib/state/store.svelte";
   import { toasts } from "$lib/state/toast.svelte";
@@ -31,9 +31,9 @@
       : []
   );
 
-  let unmetItems = $derived(
-    result ? result.items.flatMap((item, slot) => (item && result!.unmetConditions?.[slot] ? [item] : [])) : []
-  );
+  /** The result's items, looked up in the current item data. */
+  let items = $derived(result && catalogue.ready ? result.items.map((id) => catalogue.get(id)) : []);
+  let unmetItems = $derived(items.flatMap((item, slot) => (item && result!.unmetConditions?.[slot] ? [item] : [])));
 
   function delta(stat: number) {
     if (!previous || !result) return 0;
@@ -42,29 +42,27 @@
 
   function isNew(slot: number) {
     if (!previous || !result) return false;
-    return (result.items[slot]?.dofusId ?? null) !== (previous.items[slot]?.dofusId ?? null);
+    return (result.items[slot] ?? null) !== (previous.items[slot] ?? null);
   }
 
   function isExcluded(item: Item) {
-    return build.excluded.some((r) => catalogue.resolve(r)?.dofusId === item.dofusId);
+    return build.excluded.includes(item.id);
   }
 
   function lockIn(item: Item, slot: number) {
     const before = $state.snapshot(build.slots[slot]);
     const target = build;
-    build.slots[slot] = { item: toRef(item), locked: true };
+    build.slots[slot] = { item: item.id, locked: true };
     toasts.show(`${item.name[lang]} locked`, { undo: () => (target.slots[slot] = before) });
   }
 
   function exclude(item: Item) {
     if (isExcluded(item)) return;
     const target = build;
-    const ref = toRef(item);
-    build.excluded.push(ref);
+    build.excluded.push(item.id);
     toasts.show(`${item.name[lang]} excluded`, {
-      // Stored objects are proxies, so compare by name rather than identity.
       undo: () => {
-        const i = target.excluded.findIndex((r) => r.name === ref.name);
+        const i = target.excluded.indexOf(item.id);
         if (i >= 0) target.excluded.splice(i, 1);
       },
     });
@@ -74,9 +72,9 @@
     if (!result) return;
     const before = $state.snapshot(build.slots);
     const target = build;
-    build.slots = result.items.map((item, slot) => {
+    build.slots = items.map((item, slot) => {
       if (!item) return before[slot]?.locked ? before[slot] : null;
-      return { item: toRef(item), locked: before[slot]?.locked ?? false };
+      return { item: item.id, locked: before[slot]?.locked ?? false };
     });
     toasts.show("Copied to equipment", { undo: () => (target.slots = before) });
   }
@@ -135,7 +133,7 @@
                 {statLabel(stat)}: {result.overallCharacteristics[stat]} (min {rowsByStat.get(stat)?.min ?? "?"})
               </li>
             {/each}
-            {#each unmetItems as item (item.dofusId)}
+            {#each unmetItems as item (item.id)}
               <li>{item.name[lang]}: conditions not met</li>
             {/each}
           </ul>
@@ -146,7 +144,7 @@
     {#each SLOT_ROWS as row (row.name)}
       <div class="items">
         {#each row.slots as slot (slot)}
-          {@const item = result.items[slot] ?? undefined}
+          {@const item = items[slot]}
           <ItemTile
             {item}
             placeholder={SLOTS[slot].label}
@@ -156,7 +154,7 @@
           >
             {#snippet actions()}
               {#if item && !live}
-                {@const locked = build.slots[slot]?.locked && catalogue.resolve(build.slots[slot]?.item)?.dofusId === item.dofusId}
+                {@const locked = build.slots[slot]?.locked && build.slots[slot]?.item === item.id}
                 <button
                   type="button"
                   class="icon-btn"
@@ -253,12 +251,13 @@
         {#if result.setBonuses.length > 0}
           <h3>Set bonuses</h3>
           <ul class="list">
-            {#each result.setBonuses as bonus (bonus.name.en)}
+            {#each result.setBonuses as bonus (bonus.id)}
+              {@const name = catalogue.set(bonus.id)?.name[lang] ?? "Unknown set"}
               <li>
                 <Popover>
-                  <span class="set" tabindex="0" role="button">{bonus.name[lang]}</span>
+                  <span class="set" tabindex="0" role="button">{name}</span>
                   {#snippet content()}
-                    <strong>{bonus.name[lang]} · {bonus.numberOfItems} items</strong>
+                    <strong>{name} · {bonus.numberOfItems} items</strong>
                     <StatList stats={bonus.characteristics} />
                   {/snippet}
                 </Popover>

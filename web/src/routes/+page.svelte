@@ -34,12 +34,6 @@
     if (!shared) return;
     shared.name = store.uniqueName(shared.name);
     store.add(shared);
-    // Re-point items at the current data, in case the link is from an older version.
-    catalogue.load().then(() => {
-      const b = store.active;
-      b.slots = b.slots.map((s) => (s ? { ...s, item: catalogue.refresh(s.item) } : null));
-      b.excluded = b.excluded.map((r) => catalogue.refresh(r));
-    });
     toasts.show(`${shared.name} added`);
     shared = undefined;
   }
@@ -95,6 +89,7 @@
 {#if catalogue.status === "error"}
   <p class="load-error" role="alert">
     Failed to load items: {catalogue.error}
+    <button class="btn" onclick={() => catalogue.load()}>Retry</button>
   </p>
 {/if}
 

@@ -1,5 +1,5 @@
 use dofus_characteristics::{Characteristic, Stat};
-use dofus_items::{Item, ItemIndex, Items, LocalisedString, NicheItemIndex};
+use dofus_items::{Items, NicheItemIndex};
 use dofus_set::{
     config::{Config, DamagingMove, DamagingMovesOptimisation},
     dofus_set::{average_base_damage, OptimiseError, Optimiser, Run},
@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 const STAT_COUNT: usize = 51;
 const SLOT_COUNT: usize = 16;
 
+/// Items are referred to by Ankama id throughout.
 #[derive(Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct OptimiseRequest {
@@ -17,9 +18,9 @@ pub struct OptimiseRequest {
     #[serde(default)]
     minimums: Vec<Option<i32>>,
     max_level: i32,
-    initial_items: Vec<Option<ItemIndex>>,
+    initial_items: Vec<Option<u32>>,
     fixed_items: Vec<usize>,
-    banned_items: Vec<ItemIndex>,
+    banned_items: Vec<u32>,
     ap_exo: bool,
     mp_exo: bool,
     range_exo: bool,
@@ -44,22 +45,11 @@ struct DamagingMovesWeight {
 
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
-struct OptimiseResponseSetBonus {
-    name: &'static LocalisedString,
+struct SetBonusResponse {
+    /// Ankama set id.
+    id: u32,
     number_of_items: i32,
     characteristics: Characteristic,
-}
-
-#[derive(Serialize, Debug)]
-#[serde(rename_all = "camelCase")]
-pub struct OptimiseResponseItem {
-    dofus_id: ItemIndex,
-    characteristics: Characteristic,
-    name: &'static LocalisedString,
-    item_type: &'static str,
-    level: i32,
-    image_url: &'static str,
-    set_name: Option<&'static LocalisedString>,
 }
 
 #[derive(Serialize, Debug)]
@@ -68,8 +58,9 @@ pub struct OptimiseResponse {
     /// Higher is better.
     score: f64,
     overall_characteristics: Characteristic,
-    items: Vec<Option<OptimiseResponseItem>>,
-    set_bonuses: Vec<OptimiseResponseSetBonus>,
+    /// Ankama item id per slot.
+    items: Vec<Option<u32>>,
+    set_bonuses: Vec<SetBonusResponse>,
     /// False when any item condition, level limit or minimum is not met.
     valid: bool,
     /// Per slot: the item there has a level or condition the set does not meet.
@@ -79,40 +70,6 @@ pub struct OptimiseResponse {
     /// Characteristic points spent: vitality, wisdom, agility, chance, strength, intelligence.
     characteristics: Vec<i32>,
     damaging_move_average_base_damage: Vec<f64>,
-}
-
-fn make_item_response(id: ItemIndex, item: &'static Item, items: &'static Items) -> OptimiseResponseItem {
-    OptimiseResponseItem {
-        dofus_id: id,
-        characteristics: item.stats.clone(),
-        name: item.name,
-        item_type: item.item_type,
-        level: item.level,
-        image_url: item.image_url,
-        set_name: item.set_id.map(|set| items[set].name),
-    }
-}
-
-pub fn get_item_list_index(slot: usize, items: &'static Items) -> Option<Vec<OptimiseResponseItem>> {
-    if slot >= SLOT_COUNT {
-        return None;
-    }
-
-    let item_type = dofus_set::dofus_set::slot_index_to_item_type(slot);
-
-    Some(
-        items[item_type]
-            .iter()
-            .map(|&x| make_item_response(x, &items[x], items))
-            .collect(),
-    )
-}
-
-pub fn get_all_items(items: &'static Items) -> Vec<OptimiseResponseItem> {
-    items
-        .iter()
-        .map(|(a, b)| make_item_response(a, b, items))
-        .collect()
 }
 
 fn stat_array<T: Copy + Default>(values: &[T]) -> Result<[T; STAT_COUNT], OptimiseError> {
@@ -127,6 +84,12 @@ pub fn start(request: &OptimiseRequest, items: &'static Items) -> Result<Run<'st
     if request.initial_items.len() != SLOT_COUNT {
         return Err(OptimiseError::InvalidState);
     }
+    // Ids the data doesn't have (say, an item removed from the game) are dropped.
+    let initial_items: Vec<_> = request
+        .initial_items
+        .iter()
+        .map(|id| id.and_then(|id| items.find(id)))
+        .collect();
 
     let config = Config {
         max_level: request.max_level,
@@ -140,12 +103,12 @@ pub fn start(request: &OptimiseRequest, items: &'static Items) -> Result<Run<'st
         changable: (0..SLOT_COUNT)
             .filter(|x| !request.fixed_items.contains(x))
             .collect(),
-        ban_list: request.banned_items.clone(),
+        ban_list: request.banned_items.iter().filter_map(|&id| items.find(id)).collect(),
         exo_ap: request.ap_exo,
         exo_mp: request.mp_exo,
         exo_range: request.range_exo,
         multi_element: request.multi_element,
-        initial_set: std::array::from_fn(|i| NicheItemIndex::new(request.initial_items[i])),
+        initial_set: std::array::from_fn(|i| NicheItemIndex::new(initial_items[i])),
         changed_item_weight: request.changed_item_weight,
         damaging_moves: request
             .damaging_moves_weights
@@ -184,14 +147,11 @@ pub fn describe(run: &Run<'static>) -> OptimiseResponse {
             .iter()
             .map(|x| average_base_damage(&stats, x))
             .collect(),
-        items: state
-            .set()
-            .map(|idx| idx.map(|idx| make_item_response(idx, &items[idx], items)))
-            .collect(),
+        items: state.set().map(|idx| idx.map(|idx| items[idx].id)).collect(),
         set_bonuses: sets
             .iter()
-            .map(|set| OptimiseResponseSetBonus {
-                name: set.name,
+            .map(|set| SetBonusResponse {
+                id: set.id,
                 number_of_items: set.number_of_items,
                 characteristics: set.bonus.clone(),
             })

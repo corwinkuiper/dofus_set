@@ -1,11 +1,14 @@
-import init, { setup, items_in_slot, get_all_items, Optimisation } from "$lib/pkg/wasm";
+import init, { setup, load_items, parse_dofusdude, Optimisation } from "$lib/pkg/wasm";
 
 export type WorkerRequest =
   | { kind: "optimise"; request: unknown }
-  | { kind: "items" }
-  | { kind: "slot"; slot: number };
+  /** Download item data from dofusdu.de and convert it to the compact format. */
+  | { kind: "download"; api: string; version: string };
 
-export type WorkerMessage = { id: number } & WorkerRequest;
+/** Sent to every worker, outside the job queue: there is no reply. */
+export type LoadMessage = { kind: "load"; data: string };
+
+export type WorkerMessage = ({ id: number } & WorkerRequest) | LoadMessage;
 
 export type WorkerResponse =
   | { id: number; type: "done"; value: unknown }
@@ -51,17 +54,42 @@ function optimise(id: number, request: unknown) {
   }
 }
 
+async function download(api: string, version: string): Promise<string> {
+  const get = async (path: string) => {
+    const response = await fetch(`${api}/${path}`);
+    if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+    return response.text();
+  };
+  // French names are a nice-to-have: carry on without them if they fail.
+  const optional = (path: string) => get(path).catch(() => undefined);
+  const [equipmentEn, setsEn, equipmentFr, setsFr] = await Promise.all([
+    get("en/items/equipment/all"),
+    get("en/sets/all"),
+    optional("fr/items/equipment/all"),
+    optional("fr/sets/all"),
+  ]);
+  await ready;
+  return parse_dofusdude(version, equipmentEn, setsEn, equipmentFr, setsFr);
+}
+
 onmessage = async ({ data }: MessageEvent<WorkerMessage>) => {
   await ready;
+  if (data.kind === "load") {
+    try {
+      load_items(data.data);
+    } catch (e) {
+      // The next optimise reports "Item data not loaded".
+      console.error("Loading item data failed:", e);
+    }
+    return;
+  }
+
   let response: WorkerResponse;
   try {
-    let value: unknown;
-    if (data.kind === "optimise") value = optimise(data.id, data.request);
-    else if (data.kind === "items") value = get_all_items();
-    else value = items_in_slot(data.slot);
+    const value = data.kind === "optimise" ? optimise(data.id, data.request) : await download(data.api, data.version);
     response = { id: data.id, type: "done", value };
   } catch (e) {
-    response = { id: data.id, type: "error", error: String(e) };
+    response = { id: data.id, type: "error", error: e instanceof Error ? e.message : String(e) };
   }
   postMessage(response);
 };

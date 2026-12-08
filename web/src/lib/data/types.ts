@@ -1,4 +1,4 @@
-/** Shapes exchanged with the wasm optimiser (see wasm/src/query.rs). */
+/** Shapes exchanged with the wasm optimiser (see wasm/src/query.rs and dofus_items/src/lib.rs). */
 
 export interface LocalisedString {
   en: string;
@@ -7,14 +7,42 @@ export interface LocalisedString {
 
 export type Language = keyof LocalisedString;
 
-export interface Item {
-  dofusId: number;
+/** Which slots an item fits in. Matches `ItemType` in dofus_items. */
+export type ItemKind = "Mount" | "Weapon" | "Hat" | "Cloak" | "Amulet" | "Ring" | "Belt" | "Boot" | "Shield" | "Dofus";
+
+/** Item data as the engine loads it (`ItemData` in dofus_items). */
+export interface ItemData {
+  version: string;
+  items: {
+    id: number;
+    name: LocalisedString;
+    typeName: LocalisedString;
+    kind: ItemKind;
+    level: number;
+    image: string;
+    set?: number;
+    /** `[stat index, value]` pairs. */
+    stats: [number, number][];
+  }[];
+  sets: { id: number; name: LocalisedString }[];
+}
+
+export interface ItemSet {
+  id: number;
   name: LocalisedString;
-  itemType: string;
+}
+
+export interface Item {
+  /** Ankama's id: stays the same across game updates. */
+  id: number;
+  name: LocalisedString;
+  /** The game's item type, e.g. "Sword" or "Trophy". */
+  typeName: LocalisedString;
+  kind: ItemKind;
   level: number;
-  imageUrl: string;
+  image: string;
   characteristics: number[];
-  setName: LocalisedString | null;
+  set: ItemSet | null;
 }
 
 export interface EngineSpell {
@@ -32,8 +60,11 @@ export interface OptimiseRequest {
   /** Sets below a minimum are penalised and reported as invalid. */
   minimums: (number | null)[];
   maxLevel: number;
+  /** Item ids per slot. */
   initialItems: (number | null)[];
+  /** Slot indexes. */
   fixedItems: number[];
+  /** Item ids. */
   bannedItems: number[];
   apExo: boolean;
   mpExo: boolean;
@@ -47,7 +78,8 @@ export interface OptimiseRequest {
 }
 
 export interface SetBonus {
-  name: LocalisedString;
+  /** Set id. */
+  id: number;
   numberOfItems: number;
   characteristics: number[];
 }
@@ -56,7 +88,8 @@ export interface OptimiseResult {
   /** Higher is better. */
   score: number;
   overallCharacteristics: number[];
-  items: (Item | undefined | null)[];
+  /** Item id per slot. */
+  items: (number | null)[];
   setBonuses: SetBonus[];
   /** Characteristic points spent: Vitality, Wisdom, Agility, Chance, Strength, Intelligence. */
   characteristics: number[];

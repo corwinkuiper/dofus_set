@@ -1,5 +1,5 @@
 import type { Language } from "$lib/data/types";
-import { migrateLegacy, newBuild, newId, sanitiseBuild, type Build } from "./build";
+import { newBuild, newId, sanitiseBuild, type Build } from "./build";
 
 const STORE_KEY = "dofus-set:builds:v1";
 const SETTINGS_KEY = "dofus-set:settings:v1";
@@ -35,24 +35,13 @@ function loadBuilds(): { builds: Build[]; activeId: string } {
     const activeId = builds.some((b) => b.id === stored.activeId) ? stored.activeId! : builds[0].id;
     return { builds, activeId };
   }
-  const legacy = migrateLegacy(read("optimise"));
-  const first = legacy ?? newBuild("My build");
+  const first = newBuild("My build");
   return { builds: [first], activeId: first.id };
 }
 
 function loadSettings(): Settings {
   const stored = read(SETTINGS_KEY) as Partial<Settings> | undefined;
-  const legacy = read("optimise_settings") as
-    | { numberOfIterations?: number; initialTemperature?: number; continuous?: boolean }
-    | undefined;
-  const legacyLang = (read("lang") as { lang?: Language } | undefined)?.lang;
   const s = { ...DEFAULT_SETTINGS };
-  if (legacy && !stored) {
-    s.iterations = legacy.numberOfIterations ?? s.iterations;
-    s.temperature = legacy.initialTemperature ?? s.temperature;
-    s.keepSearching = legacy.continuous ?? s.keepSearching;
-    s.language = legacyLang === "fr" ? "fr" : "en";
-  }
   if (stored) {
     if (stored.language === "en" || stored.language === "fr") s.language = stored.language;
     if (typeof stored.iterations === "number" && stored.iterations > 0) s.iterations = stored.iterations;

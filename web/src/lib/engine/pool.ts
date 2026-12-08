@@ -1,10 +1,10 @@
-import type { Item, OptimiseRequest, OptimiseResult } from "$lib/data/types";
-import type { WorkerMessage, WorkerRequest, WorkerResponse } from "./worker";
+import type { OptimiseRequest, OptimiseResult } from "$lib/data/types";
+import type { LoadMessage, WorkerRequest, WorkerResponse } from "./worker";
 
 type ProgressHandler = (progress: number, best?: unknown) => void;
 
 interface Job {
-  message: WorkerMessage;
+  message: { id: number } & WorkerRequest;
   signal?: AbortSignal;
   onProgress?: ProgressHandler;
   resolve: (value: unknown) => void;
@@ -33,6 +33,9 @@ class WorkerPool {
   private running = new Map<Worker, Job>();
   private nextId = 0;
   private started = false;
+  private workers = new Set<Worker>();
+  /** Item data every worker needs, including ones started later. */
+  private data?: string;
 
   constructor() {
     this.size = Math.max(1, navigator.hardwareConcurrency || 1);
@@ -40,6 +43,9 @@ class WorkerPool {
 
   private spawn(): Worker {
     const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+    this.workers.add(worker);
+    // Messages are handled in order, so this lands before any job.
+    if (this.data) worker.postMessage({ kind: "load", data: this.data } satisfies LoadMessage);
     worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
       const job = this.running.get(worker);
       if (!job || job.message.id !== data.id) return;
@@ -62,6 +68,7 @@ class WorkerPool {
 
   private replace(worker: Worker, error: unknown) {
     worker.terminate();
+    this.workers.delete(worker);
     const job = this.running.get(worker);
     this.running.delete(worker);
     this.idle = this.idle.filter((w) => w !== worker);
@@ -91,11 +98,20 @@ class WorkerPool {
     }
   }
 
+  private start() {
+    if (this.started) return;
+    this.started = true;
+    for (let i = 0; i < this.size; i++) this.idle.push(this.spawn());
+  }
+
+  setData(data: string) {
+    this.start();
+    this.data = data;
+    for (const worker of this.workers) worker.postMessage({ kind: "load", data } satisfies LoadMessage);
+  }
+
   call(request: WorkerRequest, options: { signal?: AbortSignal; onProgress?: ProgressHandler } = {}) {
-    if (!this.started) {
-      this.started = true;
-      for (let i = 0; i < this.size; i++) this.idle.push(this.spawn());
-    }
+    this.start();
     return new Promise<unknown>((resolve, reject) => {
       const { signal, onProgress } = options;
       if (signal?.aborted) return reject(new AbortedError());
@@ -122,10 +138,12 @@ export const engine = {
       options as { signal?: AbortSignal; onProgress?: ProgressHandler }
     ) as Promise<OptimiseResult>;
   },
-  allItems() {
-    return getPool().call({ kind: "items" }) as Promise<Item[]>;
+  /** Downloads and converts item data in a worker. Resolves to the compact JSON. */
+  download(api: string, version: string) {
+    return getPool().call({ kind: "download", api, version }) as Promise<string>;
   },
-  itemsInSlot(slot: number) {
-    return getPool().call({ kind: "slot", slot }) as Promise<Item[]>;
+  /** Gives every worker the item data. */
+  setData(data: string) {
+    getPool().setData(data);
   },
 };

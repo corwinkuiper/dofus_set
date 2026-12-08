@@ -53,11 +53,9 @@ dependencies = [
 name = "dofus_characteristics"
 version = "0.1.0"
 dependencies = [
- "proc-macro2",
- "quote",
  "serde",
+ "serde_json",
  "strum",
- "thiserror",
 ]
 
 [[package]]
@@ -65,8 +63,6 @@ name = "dofus_items"
 version = "0.1.0"
 dependencies = [
  "dofus_characteristics",
- "proc-macro2",
- "quote",
  "serde",
  "serde_json",
 ]
@@ -400,6 +396,7 @@ dependencies = [
  "getrandom",
  "serde",
  "serde-wasm-bindgen",
+ "serde_json",
  "thiserror",
  "wasm-bindgen",
 ]

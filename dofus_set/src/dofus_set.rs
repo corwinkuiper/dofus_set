@@ -47,7 +47,7 @@ impl State {
             if let Some(equipment) = equipment {
                 if !items[slot_index_to_item_type(index)].contains(equipment) {
                     return Err(OptimiseError::InvalidItem {
-                        item: items[*equipment].name,
+                        item: items[*equipment].name.en.clone(),
                         attempted_slot: slot_index_to_item_type(index),
                     });
                 }
@@ -72,6 +72,8 @@ impl State {
 }
 
 pub struct SetBonus<'a> {
+    /// Ankama set id.
+    pub id: u32,
     pub name: &'a LocalisedString,
     pub bonus: &'a Characteristic,
     pub number_of_items: i32,
@@ -113,7 +115,8 @@ impl State {
                 let set = &items[set];
 
                 set.get(number_of_items as usize).map(|bonus| SetBonus {
-                    name: set.name,
+                    id: set.id,
+                    name: &set.name,
                     bonus,
                     number_of_items,
                 })
@@ -542,9 +545,9 @@ impl<'a> Run<'a> {
 pub enum OptimiseError {
     #[error("could not find neighbour after {0} attempts")]
     ExceededMaxAttempts(usize),
-    #[error("item {item:?} could not fit in slot {attempted_slot:?}")]
+    #[error("{item} can't go in the {attempted_slot:?} slot")]
     InvalidItem {
-        item: &'static LocalisedString,
+        item: String,
         attempted_slot: ItemType,
     },
     #[error("the given state is not valid even with leniency")]
