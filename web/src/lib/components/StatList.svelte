@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatStat, statIcon } from "$lib/data/stats";
+  import { formatStat, statIcon } from "#lib/data/stats.ts";
 
   // Non-zero stats of an item or bonus, one per line.
   let { stats, limit }: { stats: number[]; limit?: number } = $props();

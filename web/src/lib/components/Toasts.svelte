@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { toasts } from "$lib/state/toast.svelte";
+  import { toasts } from "#lib/state/toast.svelte.ts";
   import Icon from "./Icon.svelte";
 </script>
 

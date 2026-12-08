@@ -285,7 +285,10 @@ mod tests {
     fn record(id: u32, kind: ItemType, set: Option<u32>) -> ItemRecord {
         ItemRecord {
             id,
-            name: LocalisedString { en: format!("Item {id}"), fr: format!("Objet {id}") },
+            name: LocalisedString {
+                en: format!("Item {id}"),
+                fr: format!("Objet {id}"),
+            },
             type_name: LocalisedString::default(),
             kind,
             level: 10,
@@ -300,7 +303,10 @@ mod tests {
     fn builds_lookup_tables() {
         let data = ItemData {
             version: "test".into(),
-            items: vec![record(70, ItemType::Ring, Some(6)), record(80, ItemType::Hat, None)],
+            items: vec![
+                record(70, ItemType::Ring, Some(6)),
+                record(80, ItemType::Hat, None),
+            ],
             sets: vec![SetRecord {
                 id: 6,
                 name: LocalisedString::default(),

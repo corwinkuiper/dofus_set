@@ -1,10 +1,10 @@
 <script lang="ts">
-  import Card from "$lib/components/Card.svelte";
-  import Hint from "$lib/components/Hint.svelte";
-  import Icon from "$lib/components/Icon.svelte";
-  import { STAT_GROUPS, statIcon, statLabel } from "$lib/data/stats";
-  import { store } from "$lib/state/store.svelte";
-  import { toasts } from "$lib/state/toast.svelte";
+  import Card from "#lib/components/Card.svelte";
+  import Hint from "#lib/components/Hint.svelte";
+  import Icon from "#lib/components/Icon.svelte";
+  import { STAT_GROUPS, statIcon, statLabel } from "#lib/data/stats.ts";
+  import { store } from "#lib/state/store.svelte.ts";
+  import { toasts } from "#lib/state/toast.svelte.ts";
 
   let build = $derived(store.active);
   let used = $derived(new Set(build.stats.map((r) => r.stat)));

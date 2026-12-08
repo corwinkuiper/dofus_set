@@ -1,13 +1,13 @@
 <script lang="ts">
-  import Card from "$lib/components/Card.svelte";
-  import Icon from "$lib/components/Icon.svelte";
-  import ItemPicker from "$lib/components/ItemPicker.svelte";
-  import ItemTile from "$lib/components/ItemTile.svelte";
-  import type { Item } from "$lib/data/types";
-  import { EXCLUDE_GROUPS } from "$lib/state/build";
-  import { catalogue } from "$lib/state/catalogue.svelte";
-  import { store } from "$lib/state/store.svelte";
-  import { toasts } from "$lib/state/toast.svelte";
+  import Card from "#lib/components/Card.svelte";
+  import Icon from "#lib/components/Icon.svelte";
+  import ItemPicker from "#lib/components/ItemPicker.svelte";
+  import ItemTile from "#lib/components/ItemTile.svelte";
+  import type { Item } from "#lib/data/types.ts";
+  import { EXCLUDE_GROUPS } from "#lib/state/build.ts";
+  import { catalogue } from "#lib/state/catalogue.svelte.ts";
+  import { store } from "#lib/state/store.svelte.ts";
+  import { toasts } from "#lib/state/toast.svelte.ts";
 
   let build = $derived(store.active);
 

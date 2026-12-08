@@ -80,7 +80,10 @@ fn stat_array<T: Copy + Default>(values: &[T]) -> Result<[T; STAT_COUNT], Optimi
     }
 }
 
-pub fn start(request: &OptimiseRequest, items: &'static Items) -> Result<Run<'static>, OptimiseError> {
+pub fn start(
+    request: &OptimiseRequest,
+    items: &'static Items,
+) -> Result<Run<'static>, OptimiseError> {
     if request.initial_items.len() != SLOT_COUNT {
         return Err(OptimiseError::InvalidState);
     }
@@ -103,7 +106,11 @@ pub fn start(request: &OptimiseRequest, items: &'static Items) -> Result<Run<'st
         changable: (0..SLOT_COUNT)
             .filter(|x| !request.fixed_items.contains(x))
             .collect(),
-        ban_list: request.banned_items.iter().filter_map(|&id| items.find(id)).collect(),
+        ban_list: request
+            .banned_items
+            .iter()
+            .filter_map(|&id| items.find(id))
+            .collect(),
         exo_ap: request.ap_exo,
         exo_mp: request.mp_exo,
         exo_range: request.range_exo,
@@ -140,14 +147,19 @@ pub fn describe(run: &Run<'static>) -> OptimiseResponse {
     OptimiseResponse {
         score: -run.best_energy(),
         valid: state.is_valid(config, &stats, items, &sets),
-        unmet_conditions: state.unmet_conditions(config, &stats, items, &sets).to_vec(),
+        unmet_conditions: state
+            .unmet_conditions(config, &stats, items, &sets)
+            .to_vec(),
         unmet_minimums: state.unmet_minimums(config, &stats),
         damaging_move_average_base_damage: config
             .damaging_moves
             .iter()
             .map(|x| average_base_damage(&stats, x))
             .collect(),
-        items: state.set().map(|idx| idx.map(|idx| items[idx].id)).collect(),
+        items: state
+            .set()
+            .map(|idx| idx.map(|idx| items[idx].id))
+            .collect(),
         set_bonuses: sets
             .iter()
             .map(|set| SetBonusResponse {

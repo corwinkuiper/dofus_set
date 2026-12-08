@@ -79,8 +79,17 @@ pub fn parse(sources: &Sources) -> Result<ItemData, Error> {
                 level: item.level,
                 image: item.image_urls.icon.clone(),
                 set: item.parent_set.as_ref().and_then(|s| s.id),
-                stats: item.effects.iter().flatten().filter_map(stat_effect).collect(),
-                conditions: item.conditions.as_ref().map(restriction).unwrap_or_default(),
+                stats: item
+                    .effects
+                    .iter()
+                    .flatten()
+                    .filter_map(stat_effect)
+                    .collect(),
+                conditions: item
+                    .conditions
+                    .as_ref()
+                    .map(restriction)
+                    .unwrap_or_default(),
             })
         })
         .collect();
@@ -286,10 +295,17 @@ fn restriction(node: &ConditionNode) -> Restriction {
             return Restriction::None;
         };
         if element == SET_BONUS_CONDITION {
-            return Restriction::SetBonus { op, value: leaf.int_value };
+            return Restriction::SetBonus {
+                op,
+                value: leaf.int_value,
+            };
         }
         return match condition_stat(element) {
-            Some(stat) => Restriction::Stat { stat, op, value: leaf.int_value },
+            Some(stat) => Restriction::Stat {
+                stat,
+                op,
+                value: leaf.int_value,
+            },
             None => Restriction::None,
         };
     }
@@ -496,8 +512,16 @@ mod tests {
             parsed().items[0].conditions,
             Restriction::All {
                 of: vec![
-                    Restriction::Stat { stat: Stat::AP, op: Operator::LessThan, value: 12 },
-                    Restriction::Stat { stat: Stat::Wisdom, op: Operator::GreaterThan, value: 99 },
+                    Restriction::Stat {
+                        stat: Stat::AP,
+                        op: Operator::LessThan,
+                        value: 12
+                    },
+                    Restriction::Stat {
+                        stat: Stat::Wisdom,
+                        op: Operator::GreaterThan,
+                        value: 99
+                    },
                 ]
             }
         );
@@ -544,29 +568,54 @@ mod tests {
                 }
             }
         }
-        assert!(unknown_types.is_empty(), "unknown item types: {unknown_types:?}");
-        assert!(unknown_effects.is_empty(), "unknown effects: {unknown_effects:?}");
+        assert!(
+            unknown_types.is_empty(),
+            "unknown item types: {unknown_types:?}"
+        );
+        assert!(
+            unknown_effects.is_empty(),
+            "unknown effects: {unknown_effects:?}"
+        );
 
         // Every id must be a u32: odd ones are skipped when parsing, so check here.
         let bad_ids: Vec<_> = list
             .items
             .iter()
-            .filter(|i| i["ankama_id"].as_u64().and_then(|id| u32::try_from(id).ok()).is_none())
+            .filter(|i| {
+                i["ankama_id"]
+                    .as_u64()
+                    .and_then(|id| u32::try_from(id).ok())
+                    .is_none()
+            })
             .map(|i| i["ankama_id"].to_string())
             .collect();
         assert!(bad_ids.is_empty(), "item ids that aren't u32: {bad_ids:?}");
         let sets: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(dir.join("sets_en.json")).unwrap()).unwrap();
+            serde_json::from_str(&std::fs::read_to_string(dir.join("sets_en.json")).unwrap())
+                .unwrap();
         let bad_set_ids: Vec<_> = sets["sets"]
             .as_array()
             .unwrap()
             .iter()
-            .chain(list.items.iter().filter_map(|i| i.get("parent_set")).filter(|s| !s.is_null()))
-            .map(|s| s.get("ankama_id").or(s.get("id")).cloned().unwrap_or_default())
+            .chain(
+                list.items
+                    .iter()
+                    .filter_map(|i| i.get("parent_set"))
+                    .filter(|s| !s.is_null()),
+            )
+            .map(|s| {
+                s.get("ankama_id")
+                    .or(s.get("id"))
+                    .cloned()
+                    .unwrap_or_default()
+            })
             .filter(|id| id.as_u64().and_then(|id| u32::try_from(id).ok()).is_none())
             .map(|id| id.to_string())
             .collect();
-        assert!(bad_set_ids.is_empty(), "set ids that aren't u32: {bad_set_ids:?}");
+        assert!(
+            bad_set_ids.is_empty(),
+            "set ids that aren't u32: {bad_set_ids:?}"
+        );
 
         let data = from_dir(&dir).unwrap();
         // No duplicates, or lookups by id would pick the wrong item.

@@ -1,8 +1,8 @@
 <script lang="ts">
-  import Icon from "$lib/components/Icon.svelte";
-  import { encodeBuild, exportable, sanitiseBuild } from "$lib/state/build";
-  import { store } from "$lib/state/store.svelte";
-  import { toasts } from "$lib/state/toast.svelte";
+  import Icon from "#lib/components/Icon.svelte";
+  import { encodeBuild, exportable, sanitiseBuild } from "#lib/state/build.ts";
+  import { store } from "#lib/state/store.svelte.ts";
+  import { toasts } from "#lib/state/toast.svelte.ts";
   import { tick } from "svelte";
 
   let renaming = $state(false);

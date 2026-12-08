@@ -1,6 +1,6 @@
-import { SLOT_COUNT } from "$lib/data/slots";
-import { STAT_COUNT, statIndex } from "$lib/data/stats";
-import type { Item } from "$lib/data/types";
+import { SLOT_COUNT } from "#lib/data/slots.ts";
+import { STAT_COUNT, statIndex } from "#lib/data/stats.ts";
+import type { Item } from "#lib/data/types.ts";
 
 export interface StatRow {
   stat: number;

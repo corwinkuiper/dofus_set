@@ -7,7 +7,7 @@ use crate::{
 
 use dofus_characteristics::{stat_is_element, Characteristic, Stat, STAT_ELEMENT};
 use dofus_items::{Item, ItemIndex, ItemType, Items, LocalisedString, NicheItemIndex, SetIndex};
-use rand::{prelude::Rng, seq::SliceRandom};
+use rand::prelude::*;
 use serde::Serialize;
 
 pub fn slot_index_to_item_type(index: usize) -> ItemType {
@@ -558,22 +558,22 @@ impl anneal::Anneal<State> for Optimiser<'_> {
     type Error = OptimiseError;
 
     fn random(&self) -> f64 {
-        rand::thread_rng().gen_range(0.0..1.0)
+        rand::random()
     }
 
     fn neighbour(&self, state: &State) -> Result<(State, f64), OptimiseError> {
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rng();
 
         let mut new_state = state.clone();
 
-        if !self.config.consider_characteristics || rng.gen_ratio(51, 51 + 6) {
+        if !self.config.consider_characteristics || rng.random_ratio(51, 51 + 6) {
             let (item_slot, item) = loop {
                 let item_slot = *self.config.changable.choose(&mut rng).unwrap();
                 let item_type = &self.item_list[slot_index_to_item_type(item_slot)];
                 if item_type.is_empty() {
                     continue;
                 }
-                let idx = rng.gen_range(0..item_type.len() + 1);
+                let idx = rng.random_range(0..item_type.len() + 1);
                 if idx != item_type.len() {
                     let item_index = item_type[idx];
                     break (item_slot, Some(item_index));
@@ -594,7 +594,7 @@ impl anneal::Anneal<State> for Optimiser<'_> {
             *new_state
                 .characteristic_points
                 .choose_mut(&mut rng)
-                .unwrap() = rng.gen_range(0..=self.config.characteristics_point());
+                .unwrap() = rng.random_range(0..=self.config.characteristics_point());
         }
         let sets = new_state.sets(self.items);
 

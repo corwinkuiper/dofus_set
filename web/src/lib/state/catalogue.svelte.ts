@@ -1,7 +1,7 @@
-import { SLOTS } from "$lib/data/slots";
-import { STAT_COUNT } from "$lib/data/stats";
-import type { Item, ItemData, ItemSet, Language } from "$lib/data/types";
-import { engine } from "$lib/engine/pool";
+import { SLOTS } from "#lib/data/slots.ts";
+import { STAT_COUNT } from "#lib/data/stats.ts";
+import type { Item, ItemData, ItemSet, Language } from "#lib/data/types.ts";
+import { engine } from "#lib/engine/pool.ts";
 
 /** Item data comes from dofusdu.de at runtime, so game updates show up without a new release. */
 const API = "https://api.dofusdu.de/dofus3/v1";

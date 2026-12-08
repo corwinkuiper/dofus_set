@@ -131,7 +131,9 @@ mod tests {
 
     #[test]
     fn keeps_best_state_and_stops_at_total() {
-        let walk = Walk { calls: Cell::new(0) };
+        let walk = Walk {
+            calls: Cell::new(0),
+        };
         let mut annealing = Annealing::new(3, 9.0, 10);
 
         assert!(!annealing.step(&walk, 4).unwrap());

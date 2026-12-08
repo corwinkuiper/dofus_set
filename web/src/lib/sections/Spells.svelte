@@ -1,11 +1,11 @@
 <script lang="ts">
-  import Card from "$lib/components/Card.svelte";
-  import Hint from "$lib/components/Hint.svelte";
-  import Icon from "$lib/components/Icon.svelte";
-  import { ELEMENTS } from "$lib/data/stats";
-  import { newId, newSpell, type Spell } from "$lib/state/build";
-  import { store } from "$lib/state/store.svelte";
-  import { toasts } from "$lib/state/toast.svelte";
+  import Card from "#lib/components/Card.svelte";
+  import Hint from "#lib/components/Hint.svelte";
+  import Icon from "#lib/components/Icon.svelte";
+  import { ELEMENTS } from "#lib/data/stats.ts";
+  import { newId, newSpell, type Spell } from "#lib/state/build.ts";
+  import { store } from "#lib/state/store.svelte.ts";
+  import { toasts } from "#lib/state/toast.svelte.ts";
 
   let build = $derived(store.active);
 

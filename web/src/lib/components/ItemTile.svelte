@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { Item } from "$lib/data/types";
-  import { store } from "$lib/state/store.svelte";
+  import type { Item } from "#lib/data/types.ts";
+  import { store } from "#lib/state/store.svelte.ts";
   import type { Snippet } from "svelte";
   import Icon from "./Icon.svelte";
   import Popover from "./Popover.svelte";

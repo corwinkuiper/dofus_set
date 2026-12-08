@@ -1,8 +1,8 @@
 <script lang="ts">
-  import Card from "$lib/components/Card.svelte";
-  import Hint from "$lib/components/Hint.svelte";
-  import { DEFAULT_SETTINGS, store } from "$lib/state/store.svelte";
-  import { toasts } from "$lib/state/toast.svelte";
+  import Card from "#lib/components/Card.svelte";
+  import Hint from "#lib/components/Hint.svelte";
+  import { DEFAULT_SETTINGS, store } from "#lib/state/store.svelte.ts";
+  import { toasts } from "#lib/state/toast.svelte.ts";
 
   let settings = $derived(store.settings);
 

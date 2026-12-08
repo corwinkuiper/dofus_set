@@ -84,7 +84,10 @@ impl Restriction {
     pub fn accepts(&self, characteristics: &Characteristic, set_bonus: i32) -> i32 {
         match self {
             Restriction::None => 0,
-            Restriction::All { of } => of.iter().map(|r| r.accepts(characteristics, set_bonus)).sum(),
+            Restriction::All { of } => of
+                .iter()
+                .map(|r| r.accepts(characteristics, set_bonus))
+                .sum(),
             // Met when any branch is met, so the cost is that of the closest branch.
             Restriction::Any { of } => of
                 .iter()
@@ -92,7 +95,11 @@ impl Restriction {
                 .min()
                 .unwrap_or(0),
             Restriction::Stat { stat, op, value } => {
-                let multiplier = if matches!(stat, Stat::AP | Stat::MP) { 100 } else { 1 };
+                let multiplier = if matches!(stat, Stat::AP | Stat::MP) {
+                    100
+                } else {
+                    1
+                };
                 op.shortfall(characteristics[*stat], *value) * multiplier
             }
             Restriction::SetBonus { op, value } => op.shortfall(set_bonus, *value) * 100,
@@ -314,7 +321,10 @@ mod tests {
 
     #[test]
     fn less_than_set_restriction_is_correct() {
-        let restriction = Restriction::SetBonus { op: Operator::LessThan, value: 3 };
+        let restriction = Restriction::SetBonus {
+            op: Operator::LessThan,
+            value: 3,
+        };
 
         assert_eq!(restriction.accepts(&Characteristic::new(), 2), 0);
         assert_eq!(restriction.accepts(&Characteristic::new(), 3), 100);
@@ -326,13 +336,26 @@ mod tests {
         stats[Stat::Strength] = 50;
         let any = Restriction::Any {
             of: vec![
-                Restriction::Stat { stat: Stat::Strength, op: Operator::GreaterThan, value: 40 },
-                Restriction::Stat { stat: Stat::Agility, op: Operator::GreaterThan, value: 40 },
+                Restriction::Stat {
+                    stat: Stat::Strength,
+                    op: Operator::GreaterThan,
+                    value: 40,
+                },
+                Restriction::Stat {
+                    stat: Stat::Agility,
+                    op: Operator::GreaterThan,
+                    value: 40,
+                },
             ],
         };
         assert_eq!(any.accepts(&stats, 0), 0);
 
-        let all = Restriction::All { of: match any { Restriction::Any { of } => of, _ => unreachable!() } };
+        let all = Restriction::All {
+            of: match any {
+                Restriction::Any { of } => of,
+                _ => unreachable!(),
+            },
+        };
         assert_eq!(all.accepts(&stats, 0), 41);
     }
 
@@ -340,8 +363,15 @@ mod tests {
     fn restriction_round_trips_through_json() {
         let r = Restriction::All {
             of: vec![
-                Restriction::Stat { stat: Stat::AP, op: Operator::LessThan, value: 12 },
-                Restriction::SetBonus { op: Operator::LessThan, value: 3 },
+                Restriction::Stat {
+                    stat: Stat::AP,
+                    op: Operator::LessThan,
+                    value: 12,
+                },
+                Restriction::SetBonus {
+                    op: Operator::LessThan,
+                    value: 3,
+                },
             ],
         };
         let json = serde_json::to_string(&r).unwrap();

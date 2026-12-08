@@ -1,4 +1,4 @@
-import init, { setup, load_items, parse_dofusdude, Optimisation } from "$lib/pkg/wasm";
+import init, { setup, load_items, parse_dofusdude, Optimisation } from "../pkg/wasm.js";
 
 export type WorkerRequest =
   | { kind: "optimise"; request: unknown }

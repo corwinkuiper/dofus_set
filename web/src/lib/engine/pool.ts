@@ -1,4 +1,4 @@
-import type { OptimiseRequest, OptimiseResult } from "$lib/data/types";
+import type { OptimiseRequest, OptimiseResult } from "#lib/data/types.ts";
 import type { LoadMessage, WorkerRequest, WorkerResponse } from "./worker";
 
 type ProgressHandler = (progress: number, best?: unknown) => void;

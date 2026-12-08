@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { formatStat, statIcon } from "$lib/data/stats";
-  import type { Item } from "$lib/data/types";
-  import { catalogue } from "$lib/state/catalogue.svelte";
-  import { store } from "$lib/state/store.svelte";
+  import { formatStat, statIcon } from "#lib/data/stats.ts";
+  import type { Item } from "#lib/data/types.ts";
+  import { catalogue } from "#lib/state/catalogue.svelte.ts";
+  import { store } from "#lib/state/store.svelte.ts";
   import { tick } from "svelte";
   import Icon from "./Icon.svelte";
 

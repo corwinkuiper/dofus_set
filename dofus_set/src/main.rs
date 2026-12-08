@@ -44,8 +44,9 @@ fn main() {
 
 fn load_items() -> Items {
     let dir = std::env::var("DOFUS_DATA").unwrap_or_else(|_| "data".into());
-    let data = dofus_items::dofusdude::from_dir(std::path::Path::new(&dir))
-        .unwrap_or_else(|e| panic!("could not read item data from {dir}/ ({e}); run `just fetch-data`"));
+    let data = dofus_items::dofusdude::from_dir(std::path::Path::new(&dir)).unwrap_or_else(|e| {
+        panic!("could not read item data from {dir}/ ({e}); run `just fetch-data`")
+    });
     Items::new(&data)
 }
 

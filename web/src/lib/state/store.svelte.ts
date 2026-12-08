@@ -1,4 +1,4 @@
-import type { Language } from "$lib/data/types";
+import type { Language } from "#lib/data/types.ts";
 import { newBuild, newId, sanitiseBuild, type Build } from "./build";
 
 const STORE_KEY = "dofus-set:builds:v1";

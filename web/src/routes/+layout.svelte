@@ -2,9 +2,9 @@
   import "../app.css";
   import { page } from "$app/state";
   import { resolve } from "$app/paths";
-  import Toasts from "$lib/components/Toasts.svelte";
-  import { catalogue } from "$lib/state/catalogue.svelte";
-  import { store } from "$lib/state/store.svelte";
+  import Toasts from "#lib/components/Toasts.svelte";
+  import { catalogue } from "#lib/state/catalogue.svelte.ts";
+  import { store } from "#lib/state/store.svelte.ts";
 
   let { children } = $props();
 

@@ -1,7 +1,7 @@
-import { SLOT_COUNT } from "$lib/data/slots";
-import { STAT_COUNT } from "$lib/data/stats";
-import type { OptimiseRequest, OptimiseResult } from "$lib/data/types";
-import { engine, isAbort } from "$lib/engine/pool";
+import { SLOT_COUNT } from "#lib/data/slots.ts";
+import { STAT_COUNT } from "#lib/data/stats.ts";
+import type { OptimiseRequest, OptimiseResult } from "#lib/data/types.ts";
+import { engine, isAbort } from "#lib/engine/pool.ts";
 import { EXCLUDE_GROUPS, type Build } from "./build";
 import { catalogue } from "./catalogue.svelte";
 import { store, type Settings } from "./store.svelte";

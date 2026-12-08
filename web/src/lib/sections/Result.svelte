@@ -1,15 +1,15 @@
 <script lang="ts">
-  import Icon from "$lib/components/Icon.svelte";
-  import ItemTile from "$lib/components/ItemTile.svelte";
-  import Popover from "$lib/components/Popover.svelte";
-  import StatList from "$lib/components/StatList.svelte";
-  import { SLOT_ROWS, SLOTS } from "$lib/data/slots";
-  import { CHARACTERISTIC_POINTS, formatStat, STAT_GROUPS, statIcon, statIndex, statLabel } from "$lib/data/stats";
-  import type { Item, OptimiseResult } from "$lib/data/types";
-  import { catalogue } from "$lib/state/catalogue.svelte";
-  import { requestKey, runner } from "$lib/state/runner.svelte";
-  import { store } from "$lib/state/store.svelte";
-  import { toasts } from "$lib/state/toast.svelte";
+  import Icon from "#lib/components/Icon.svelte";
+  import ItemTile from "#lib/components/ItemTile.svelte";
+  import Popover from "#lib/components/Popover.svelte";
+  import StatList from "#lib/components/StatList.svelte";
+  import { SLOT_ROWS, SLOTS } from "#lib/data/slots.ts";
+  import { CHARACTERISTIC_POINTS, formatStat, STAT_GROUPS, statIcon, statIndex, statLabel } from "#lib/data/stats.ts";
+  import type { Item, OptimiseResult } from "#lib/data/types.ts";
+  import { catalogue } from "#lib/state/catalogue.svelte.ts";
+  import { requestKey, runner } from "#lib/state/runner.svelte.ts";
+  import { store } from "#lib/state/store.svelte.ts";
+  import { toasts } from "#lib/state/toast.svelte.ts";
 
   let build = $derived(store.active);
   let lang = $derived(store.settings.language);

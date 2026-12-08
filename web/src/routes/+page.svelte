@@ -1,19 +1,19 @@
 <script lang="ts">
-  import Icon from "$lib/components/Icon.svelte";
-  import BuildMenu from "$lib/sections/BuildMenu.svelte";
-  import Character from "$lib/sections/Character.svelte";
-  import Equipment from "$lib/sections/Equipment.svelte";
-  import Exclusions from "$lib/sections/Exclusions.svelte";
-  import Result from "$lib/sections/Result.svelte";
-  import RunBar from "$lib/sections/RunBar.svelte";
-  import Search from "$lib/sections/Search.svelte";
-  import Spells from "$lib/sections/Spells.svelte";
-  import Stats from "$lib/sections/Stats.svelte";
-  import { decodeBuild, type Build } from "$lib/state/build";
-  import { catalogue } from "$lib/state/catalogue.svelte";
-  import { runner } from "$lib/state/runner.svelte";
-  import { store } from "$lib/state/store.svelte";
-  import { toasts } from "$lib/state/toast.svelte";
+  import Icon from "#lib/components/Icon.svelte";
+  import BuildMenu from "#lib/sections/BuildMenu.svelte";
+  import Character from "#lib/sections/Character.svelte";
+  import Equipment from "#lib/sections/Equipment.svelte";
+  import Exclusions from "#lib/sections/Exclusions.svelte";
+  import Result from "#lib/sections/Result.svelte";
+  import RunBar from "#lib/sections/RunBar.svelte";
+  import Search from "#lib/sections/Search.svelte";
+  import Spells from "#lib/sections/Spells.svelte";
+  import Stats from "#lib/sections/Stats.svelte";
+  import { decodeBuild, type Build } from "#lib/state/build.ts";
+  import { catalogue } from "#lib/state/catalogue.svelte.ts";
+  import { runner } from "#lib/state/runner.svelte.ts";
+  import { store } from "#lib/state/store.svelte.ts";
+  import { toasts } from "#lib/state/toast.svelte.ts";
   import { onMount } from "svelte";
 
   let shared = $state<Build>();

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import Icon from "$lib/components/Icon.svelte";
-  import { runner } from "$lib/state/runner.svelte";
-  import { store } from "$lib/state/store.svelte";
+  import Icon from "#lib/components/Icon.svelte";
+  import { runner } from "#lib/state/runner.svelte.ts";
+  import { store } from "#lib/state/store.svelte.ts";
 
   let build = $derived(store.active);
   let runningHere = $derived(runner.running && runner.buildId === build.id);
