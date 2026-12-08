@@ -15,35 +15,36 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: extractions/setup-just@v3
-      - uses: actions/checkout@v5
-      - name: Cache
-        uses: actions/cache@v4
+      - uses: actions/checkout@v7
+      - uses: extractions/setup-just@v4
+      - name: Install wasm target
+        run: rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Install wasm-pack
+        uses: taiki-e/install-action@v2
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-            web/node_modules
-            web/.next
-          key: ${{ runner.os }}-next-${{ hashFiles('web/package-lock.json') }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-      - uses: actions/setup-node@v4
+          tool: wasm-pack
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - name: Install wasm-pack
-        run: cargo install wasm-pack
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - name: Build wasm deps
         run: just prepare-web
       - name: Install npm deps
         run: npm ci
         working-directory: web
+      - name: Type check
+        run: npm run check
+        working-directory: web
       - name: Build
         run: npm run build
         working-directory: web
       - name: Upload website
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: "web/build"
+
   deploy:
     name: Deploy website
     if: github.event_name == 'push'
@@ -57,9 +58,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
 
-    # Specify runner + deployment step
     runs-on: ubuntu-latest
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

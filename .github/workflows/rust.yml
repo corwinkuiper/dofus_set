@@ -15,20 +15,13 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v5
-      - name: Cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
       - name: Build
-        run: cargo build --verbose
+        run: cargo build --workspace --all-targets
       - name: Run tests
-        run: cargo test --verbose
+        run: cargo test --workspace
       - name: Run clippy
-        run: cargo clippy --verbose
+        run: cargo clippy --workspace --all-targets
       - name: Run fmt
-        run: cargo fmt --verbose --check --all
+        run: cargo fmt --all --check
