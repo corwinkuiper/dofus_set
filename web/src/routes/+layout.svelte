@@ -1,24 +1,133 @@
 <script lang="ts">
+  import "../app.css";
+  import { page } from "$app/state";
+  import { resolve } from "$app/paths";
+  import Toasts from "$lib/components/Toasts.svelte";
+  import { store } from "$lib/state/store.svelte";
+
   let { children } = $props();
+
+  const links = [
+    { href: resolve("/"), label: "Set optimiser" },
+    { href: resolve("/cost"), label: "Item costs" },
+  ];
 </script>
 
-{@render children()}
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="inner">
+    <a class="brand" href={resolve("/")}>Dofus Set Optimiser</a>
+    <nav aria-label="Main">
+      {#each links as link (link.href)}
+        <a href={link.href} aria-current={page.url.pathname === link.href ? "page" : undefined}>{link.label}</a>
+      {/each}
+    </nav>
+    <label class="lang">
+      <span class="visually-hidden">Item name language</span>
+      <select bind:value={store.settings.language} title="Item name language">
+        <option value="en">English</option>
+        <option value="fr">Français</option>
+      </select>
+    </label>
+  </div>
+</header>
+
+<main id="main">
+  {@render children()}
+</main>
+
+<Toasts />
 
 <style>
-  :global(*, *::before, *::after) {
-    box-sizing: border-box;
+  .skip {
+    position: absolute;
+    left: -9999px;
+    top: 8px;
+    z-index: 100;
+    padding: 8px 12px;
+    background: var(--surface-3);
+    border-radius: var(--radius-sm);
   }
 
-  :global(body) {
-    font: 1em/1.62 sans-serif;
-    background-color: white;
-    min-height: 100vh;
+  .skip:focus {
+    left: 8px;
+  }
+
+  .top {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgb(17 20 27 / 0.92);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .inner {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 10px 20px;
     display: flex;
-    flex-direction: column;
-    margin: 0;
+    align-items: center;
+    gap: 24px;
   }
 
-  :global(h1, h2, h3) {
-    line-height: 1.2;
+  .brand {
+    font-weight: 700;
+    color: var(--text);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  nav {
+    display: flex;
+    gap: 4px;
+    flex: 1;
+  }
+
+  nav a {
+    color: var(--muted);
+    text-decoration: none;
+    padding: 6px 10px;
+    border-radius: var(--radius-sm);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  nav a:hover {
+    color: var(--text);
+    background: var(--surface-2);
+  }
+
+  nav a[aria-current="page"] {
+    color: var(--text);
+    background: var(--surface-2);
+  }
+
+  main {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 20px;
+  }
+
+  @media (max-width: 640px) {
+    .inner {
+      gap: 10px;
+      padding: 8px 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      flex: 1;
+    }
+
+    nav {
+      order: 3;
+      flex-basis: 100%;
+    }
+
+    main {
+      padding: 12px;
+    }
   }
 </style>

@@ -1,5 +1,5 @@
 use dofus_items::ITEMS;
-use dofus_set::dofus_set::OptimiseError;
+use dofus_set::dofus_set::{OptimiseError, Run};
 use query::OptimiseRequest;
 use thiserror::Error;
 use wasm_bindgen::prelude::*;
@@ -21,7 +21,7 @@ pub fn benchmark() -> f64 {
 pub enum QueryError {
     #[error("Optimisation failed: {0}")]
     Optimise(#[from] OptimiseError),
-    #[error("Could not parse query, {0}")]
+    #[error("Could not read the request: {0}")]
     Decode(#[from] serde_wasm_bindgen::Error),
 }
 
@@ -31,12 +31,43 @@ impl From<QueryError> for JsValue {
     }
 }
 
+/// An optimisation that JavaScript advances in small steps, so it can show
+/// progress, show the best set found so far, and stop at any point.
 #[wasm_bindgen]
-pub fn query(request: JsValue) -> Result<JsValue, QueryError> {
-    let request: OptimiseRequest = serde_wasm_bindgen::from_value(request)?;
-    let response = query::create_optimised_set(&request, &ITEMS)?;
+pub struct Optimisation {
+    run: Run<'static>,
+}
 
-    Ok(serde_wasm_bindgen::to_value(&response)?)
+#[wasm_bindgen]
+impl Optimisation {
+    #[wasm_bindgen(constructor)]
+    pub fn new(request: JsValue) -> Result<Optimisation, QueryError> {
+        let request: OptimiseRequest = serde_wasm_bindgen::from_value(request)?;
+        Ok(Optimisation {
+            run: query::start(&request, &ITEMS)?,
+        })
+    }
+
+    /// Runs up to `iterations` more iterations. Returns true once finished.
+    pub fn step(&mut self, iterations: u32) -> Result<bool, QueryError> {
+        Ok(self.run.step(iterations as i64)?)
+    }
+
+    /// From 0 to 1.
+    pub fn progress(&self) -> f64 {
+        self.run.progress()
+    }
+
+    /// Score of the best set so far. Higher is better.
+    #[wasm_bindgen(js_name = bestScore)]
+    pub fn best_score(&self) -> f64 {
+        -self.run.best_energy()
+    }
+
+    /// The best set so far, with its stats.
+    pub fn result(&self) -> Result<JsValue, QueryError> {
+        Ok(serde_wasm_bindgen::to_value(&query::describe(&self.run))?)
+    }
 }
 
 #[derive(Error, Debug)]
@@ -62,9 +93,4 @@ pub fn items_in_slot(slot: usize) -> Result<JsValue, ItemsSlotError> {
 #[wasm_bindgen]
 pub fn get_all_items() -> JsValue {
     serde_wasm_bindgen::to_value(&query::get_all_items(&ITEMS)).expect("Known format")
-}
-
-#[wasm_bindgen]
-pub fn get_spells() -> JsValue {
-    serde_wasm_bindgen::to_value(dofus_items::SPELLS).expect("Known format")
 }

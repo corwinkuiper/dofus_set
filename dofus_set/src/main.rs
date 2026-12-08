@@ -21,6 +21,7 @@ fn main() {
         max_level: 148,
         weights,
         targets: [None; 51],
+        minimums: Vec::new(),
         changable: (1..16).collect(),
         ban_list: Vec::new(),
         exo_ap: false,
@@ -33,7 +34,7 @@ fn main() {
         consider_characteristics: false,
     };
 
-    let optimiser = Optimiser::new(&config, 1000., items).unwrap();
+    let optimiser = Optimiser::new(config.clone(), 1000., items).unwrap();
 
     let final_state = optimiser.optimise(1_000_000).unwrap();
     print_state(&final_state, &config, items);

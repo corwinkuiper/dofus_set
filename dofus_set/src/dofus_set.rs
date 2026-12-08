@@ -181,7 +181,42 @@ impl State {
 
         violation_energy += (over_usage * 100) as f64;
 
+        if !config.minimums.is_empty() {
+            let penalty = config.minimum_penalty();
+            for &(stat, minimum) in &config.minimums {
+                violation_energy += (minimum - stats[stat]).max(0) as f64 * penalty;
+            }
+        }
+
         violation_energy
+    }
+
+    /// Which slots hold an item whose level or conditions the set does not satisfy.
+    pub fn unmet_conditions(
+        &self,
+        config: &Config,
+        stats: &Characteristic,
+        items: &Items,
+        sets: &SetBonusList,
+    ) -> [bool; 16] {
+        let total_set_bonuses = sets.iter().map(|x| x.number_of_items - 1).sum();
+        self.set.map(|slot| {
+            slot.get().is_some_and(|idx| {
+                let item = &items[idx];
+                item.level > config.max_level
+                    || item.restriction.accepts(stats, total_set_bonuses) != 0
+            })
+        })
+    }
+
+    /// Stats (by index) that are below their configured minimum.
+    pub fn unmet_minimums(&self, config: &Config, stats: &Characteristic) -> Vec<usize> {
+        config
+            .minimums
+            .iter()
+            .filter(|&&(stat, minimum)| stats[stat] < minimum)
+            .map(|&(stat, _)| stat as usize)
+            .collect()
     }
 
     pub fn energy(&self, config: &config::Config, items: &Items, sets: &SetBonusList) -> f64 {
@@ -371,7 +406,7 @@ fn level_initial_ap(level: i32) -> i32 {
 }
 
 pub struct Optimiser<'a> {
-    config: &'a config::Config,
+    config: config::Config,
     items: &'a Items,
     initial_state: State,
     item_list: AllowedItemCache,
@@ -394,7 +429,7 @@ impl Index<ItemType> for AllowedItemCache {
 
 impl<'a> Optimiser<'a> {
     pub fn new(
-        config: &'a config::Config,
+        config: config::Config,
         initial_temperature: f64,
         items: &'a Items,
     ) -> Result<Optimiser<'a>, OptimiseError> {
@@ -429,20 +464,77 @@ impl<'a> Optimiser<'a> {
         })
     }
 
-    pub fn optimise(self, iterations: i64) -> Result<State, OptimiseError> {
-        if !self
+    pub fn config(&self) -> &config::Config {
+        &self.config
+    }
+
+    /// Starts a run that the caller advances with [`Run::step`].
+    pub fn start(self, iterations: i64) -> Run<'a> {
+        let nothing_to_change = !self
             .config
             .changable
             .iter()
-            .any(|&x| !self.item_list[slot_index_to_item_type(x)].is_empty())
-        {
-            return Ok(self.initial_state);
-        }
+            .any(|&x| !self.item_list[slot_index_to_item_type(x)].is_empty());
 
         let sets = self.initial_state.sets(self.items);
-        let energy = self.initial_state.energy(self.config, self.items, &sets);
+        let energy = self.initial_state.energy(&self.config, self.items, &sets);
+        let iterations = if nothing_to_change { 0 } else { iterations };
 
-        anneal::Anneal::optimise(&self, (self.initial_state.clone(), energy), iterations)
+        Run {
+            annealing: anneal::Annealing::new(self.initial_state.clone(), energy, iterations),
+            optimiser: self,
+        }
+    }
+
+    /// Runs to completion and returns the best state found.
+    pub fn optimise(self, iterations: i64) -> Result<State, OptimiseError> {
+        let mut run = self.start(iterations);
+        run.step(iterations)?;
+        Ok(run.best().clone())
+    }
+}
+
+/// An optimisation in progress.
+pub struct Run<'a> {
+    optimiser: Optimiser<'a>,
+    annealing: anneal::Annealing<State>,
+}
+
+impl<'a> Run<'a> {
+    /// Advances by up to `iterations`. Returns true once the run is finished.
+    pub fn step(&mut self, iterations: i64) -> Result<bool, OptimiseError> {
+        self.annealing.step(&self.optimiser, iterations)
+    }
+
+    pub fn best(&self) -> &State {
+        self.annealing.best()
+    }
+
+    /// Lower is better.
+    pub fn best_energy(&self) -> f64 {
+        self.annealing.best_energy()
+    }
+
+    /// From 0 to 1.
+    pub fn progress(&self) -> f64 {
+        let total = self.annealing.total_iterations();
+        if total == 0 {
+            1.0
+        } else {
+            self.annealing.iteration() as f64 / total as f64
+        }
+    }
+
+    pub fn is_finished(&self) -> bool {
+        self.annealing.is_finished()
+    }
+
+    pub fn config(&self) -> &config::Config {
+        &self.optimiser.config
+    }
+
+    pub fn items(&self) -> &'a Items {
+        self.optimiser.items
     }
 }
 
@@ -503,7 +595,7 @@ impl anneal::Anneal<State> for Optimiser<'_> {
         }
         let sets = new_state.sets(self.items);
 
-        let energy = new_state.energy(self.config, self.items, &sets);
+        let energy = new_state.energy(&self.config, self.items, &sets);
         Ok((new_state, energy))
     }
 

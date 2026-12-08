@@ -1,6 +1,6 @@
 prepare-web:
     (cd wasm; wasm-pack build --release --target web)
-    rm -rf web/src/pkg
+    rm -rf web/src/lib/pkg
     cp -r wasm/pkg web/src/lib/pkg
 
 web: prepare-web
