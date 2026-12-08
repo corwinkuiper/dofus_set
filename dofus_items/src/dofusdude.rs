@@ -69,6 +69,9 @@ pub fn parse(sources: &Sources) -> Result<ItemData, Error> {
         .iter()
         .filter_map(|item| {
             let id = item.ankama_id?;
+            if !obtainable(id, &item.name) {
+                return None;
+            }
             let kind = item_kind(item.r#type.id?)?;
             let fr = equipment_fr.get(&id);
             Some(ItemRecord {
@@ -146,6 +149,25 @@ fn localised(en: &str, fr: Option<&str>) -> LocalisedString {
         en: en.to_string(),
         fr: fr.unwrap_or(en).to_string(),
     }
+}
+
+/// Items no player can get that the API lists like any other. Nothing in the data
+/// marks them, and they beat every real item, so they are dropped.
+pub const UNOBTAINABLE: &[u32] = &[
+    // Only for the player Silaisie, a restriction the API omits.
+    2154, // De Sendar's Ring
+    2155, // Jiva Necklace
+    6894, // Ultra-powerful Combat Bow Meow (GM)
+    6895, // Small Combat Bow Meow (GM)
+    7913, // Animagi (GM)
+    9031, // Gore Master's Ring (Gms Only)
+];
+
+/// False for items no player can get: those listed in [`UNOBTAINABLE`], and any
+/// whose English name is tagged "(GM)" or "(Gms Only)".
+pub fn obtainable(id: u32, name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    !UNOBTAINABLE.contains(&id) && !name.ends_with("(gm)") && !name.ends_with("(gms only)")
 }
 
 /// Which slots an item type can go in. Types not listed (sidekicks, perceptor
@@ -503,6 +525,15 @@ mod tests {
         assert_eq!(names, ["Fine"]);
         assert_eq!(data.items[0].set, None);
         assert_eq!(data.sets.iter().map(|s| s.id).collect::<Vec<_>>(), [4]);
+    }
+
+    #[test]
+    fn drops_staff_items() {
+        assert!(!obtainable(9031, "Gore Master's Ring (Gms Only)"));
+        assert!(!obtainable(2155, "Jiva Necklace"));
+        assert!(!obtainable(1, "New Pet (GM)"));
+        assert!(obtainable(2469, "Gelano"));
+        assert!(obtainable(1, "Plushy-Ball: Bow Meow"));
     }
 
     #[test]
