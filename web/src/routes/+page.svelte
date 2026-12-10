@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Icon from "#lib/components/Icon.svelte";
   import BuildMenu from "#lib/sections/BuildMenu.svelte";
   import Character from "#lib/sections/Character.svelte";
   import Equipment from "#lib/sections/Equipment.svelte";
@@ -9,14 +8,13 @@
   import Search from "#lib/sections/Search.svelte";
   import Spells from "#lib/sections/Spells.svelte";
   import Stats from "#lib/sections/Stats.svelte";
-  import { decodeBuild, type Build } from "#lib/state/build.ts";
+  import { decodeBuild } from "#lib/state/build.ts";
   import { catalogue } from "#lib/state/catalogue.svelte.ts";
   import { runner } from "#lib/state/runner.svelte.ts";
   import { store } from "#lib/state/store.svelte.ts";
   import { toasts } from "#lib/state/toast.svelte.ts";
   import { onMount } from "svelte";
 
-  let shared = $state<Build>();
   let resultEl = $state<HTMLElement>();
 
   onMount(() => {
@@ -25,18 +23,14 @@
     if (match) {
       history.replaceState(null, "", location.pathname + location.search);
       decodeBuild(match[1])
-        .then((b) => (shared = b))
+        .then((b) => {
+          b.name = store.uniqueName(b.name);
+          store.add(b);
+          toasts.show(`${b.name} added`);
+        })
         .catch(() => toasts.show("Invalid share link", { tone: "error" }));
     }
   });
-
-  function acceptShared() {
-    if (!shared) return;
-    shared.name = store.uniqueName(shared.name);
-    store.add(shared);
-    toasts.show(`${shared.name} added`);
-    shared = undefined;
-  }
 
   // On small screens the result sits below the form, so bring it into view
   // when a run finishes.
@@ -53,15 +47,6 @@
 <svelte:head>
   <title>{store.active.name} · Dofus Set Optimiser</title>
 </svelte:head>
-
-{#if shared}
-  <div class="shared" role="region" aria-label="Shared build">
-    <Icon name="share" size={18} />
-    <span>Shared build: <strong>{shared.name}</strong></span>
-    <button type="button" class="btn small primary" onclick={acceptShared}>Add build</button>
-    <button type="button" class="btn small ghost" onclick={() => (shared = undefined)}>Dismiss</button>
-  </div>
-{/if}
 
 <div class="layout">
   <div class="form">
@@ -130,22 +115,6 @@
     border-radius: var(--radius);
     padding: 16px;
     scroll-margin-top: 72px;
-  }
-
-  .shared {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 10px;
-    padding: 10px 14px;
-    margin-bottom: 16px;
-    border-radius: var(--radius);
-    border: 1px solid rgb(233 182 92 / 0.5);
-    background: rgb(233 182 92 / 0.08);
-  }
-
-  .shared span {
-    flex: 1;
   }
 
   .load-error {
