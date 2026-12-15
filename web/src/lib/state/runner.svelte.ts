@@ -4,10 +4,14 @@ import type { OptimiseRequest, OptimiseResult } from "#lib/data/types.ts";
 import { engine, isAbort } from "#lib/engine/pool.ts";
 import { EXCLUDE_GROUPS, type Build } from "./build";
 import { catalogue } from "./catalogue.svelte";
+import { pricing } from "./pricing.svelte";
 import { store, type Settings } from "./store.svelte";
 
+/** Score per million kamas spent, at least: small enough never to cost a stat point. */
+const MIN_WEIGHT = 0.01;
+
 /** The parts of a request that change what the best set is (not how hard we look). */
-function buildRequest(build: Build): Omit<OptimiseRequest, "iterations" | "initialTemperature"> {
+function buildRequest(build: Build): Omit<OptimiseRequest, "iterations" | "initialTemperature" | "itemCosts"> {
   const weights = new Array(STAT_COUNT).fill(0);
   const targets: (number | null)[] = new Array(STAT_COUNT).fill(null);
   const minimums: (number | null)[] = new Array(STAT_COUNT).fill(null);
@@ -46,11 +50,18 @@ function buildRequest(build: Build): Omit<OptimiseRequest, "iterations" | "initi
       critModifyable: s.critModifiable,
     })),
     considerCharacteristics: build.considerCharacteristics,
+    averageStats: build.averageStats,
+    budget: build.cost.enabled ? build.cost.budget : null,
+    // Even at a weight of 0, spending should break ties: otherwise any spare budget goes on
+    // items that add nothing, and owned items are swapped for bought ones just as good.
+    costWeight: build.cost.enabled ? Math.max(build.cost.weight, MIN_WEIGHT) / 1_000_000 : 0,
   };
 }
 
+/** Identifies what a result was made from: the build, and the prices when it uses them. */
 export function requestKey(build: Build) {
-  return JSON.stringify(buildRequest(build));
+  const base = buildRequest(build);
+  return JSON.stringify(build.cost.enabled ? { ...base, prices: pricing.stamp } : base);
 }
 
 export interface BuildResult {
@@ -126,13 +137,21 @@ class Runner {
     }
 
     const snapshot = $state.snapshot(build) as Build;
+    if (snapshot.cost.enabled) {
+      await pricing.load();
+      if (pricing.status !== "ready") {
+        this.error = `Prices couldn't be worked out: ${pricing.error}`;
+        return;
+      }
+    }
     const base = buildRequest(snapshot);
     const request: OptimiseRequest = {
       ...base,
+      itemCosts: snapshot.cost.enabled ? pricing.equipmentCosts() : null,
       iterations: Math.max(1000, Math.round(settings.iterations)),
       initialTemperature: Math.max(1, settings.temperature),
     };
-    const key = JSON.stringify(base);
+    const key = requestKey(snapshot);
     const spellNames = snapshot.spells.map((s) => s.name);
 
     const controller = new AbortController();

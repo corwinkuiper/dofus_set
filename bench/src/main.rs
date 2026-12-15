@@ -29,6 +29,10 @@ fn main() {
         changed_item_weight: 0.,
         damaging_moves: Vec::new(),
         consider_characteristics: false,
+        average_stats: false,
+        costs: None,
+        budget: None,
+        cost_weight: 0.,
     };
 
     for _ in 0..10 {

@@ -32,6 +32,10 @@ fn main() {
         changed_item_weight: 0.,
         damaging_moves: Vec::new(),
         consider_characteristics: false,
+        average_stats: false,
+        costs: None,
+        budget: None,
+        cost_weight: 0.,
     };
 
     let optimiser = Optimiser::new(config.clone(), 1000., items).unwrap();

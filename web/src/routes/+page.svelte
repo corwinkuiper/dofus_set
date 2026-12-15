@@ -1,6 +1,7 @@
 <script lang="ts">
   import BuildMenu from "#lib/sections/BuildMenu.svelte";
   import Character from "#lib/sections/Character.svelte";
+  import Cost from "#lib/sections/Cost.svelte";
   import Equipment from "#lib/sections/Equipment.svelte";
   import Exclusions from "#lib/sections/Exclusions.svelte";
   import Result from "#lib/sections/Result.svelte";
@@ -57,6 +58,7 @@
     <Stats />
     <Spells />
     <Equipment />
+    <Cost />
     <Exclusions />
     <Search />
   </div>

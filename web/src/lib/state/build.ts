@@ -41,11 +41,23 @@ export const EXCLUDE_GROUPS = [
 
 export type ExcludeGroup = (typeof EXCLUDE_GROUPS)[number]["key"];
 
+export interface CostSettings {
+  /** Use saved prices: items that can't be bought or crafted are left out. */
+  enabled: boolean;
+  /** Most kamas to spend on items not already in the equipment, or null for no limit. */
+  budget: number | null;
+  /** Score lost per million kamas spent. */
+  weight: number;
+}
+
 export interface Build {
   id: string;
   name: string;
   level: number;
   considerCharacteristics: boolean;
+  /** Score items at their average roll (as crafted or bought) rather than their best. */
+  averageStats: boolean;
+  cost: CostSettings;
   exos: { ap: boolean; mp: boolean; range: boolean };
   multiElement: boolean;
   stats: StatRow[];
@@ -89,6 +101,8 @@ export function newBuild(name = "New build"): Build {
     name,
     level: 200,
     considerCharacteristics: true,
+    averageStats: false,
+    cost: { enabled: false, budget: null, weight: 0 },
     exos: { ap: false, mp: false, range: false },
     multiElement: false,
     stats: defaultStats(),
@@ -150,6 +164,8 @@ export function sanitiseBuild(raw: unknown, keepId = true): Build {
   });
 
   const exos = isObj(raw.exos) ? raw.exos : {};
+  const cost = isObj(raw.cost) ? raw.cost : {};
+  const budget = num(cost.budget, -1);
   const groups = isObj(raw.excludeGroups) ? raw.excludeGroups : {};
 
   return {
@@ -157,6 +173,12 @@ export function sanitiseBuild(raw: unknown, keepId = true): Build {
     name: str(raw.name, base.name).slice(0, 80) || base.name,
     level: Math.round(Math.min(200, Math.max(1, num(raw.level, base.level)))),
     considerCharacteristics: bool(raw.considerCharacteristics, true),
+    averageStats: bool(raw.averageStats, false),
+    cost: {
+      enabled: bool(cost.enabled, false),
+      budget: budget >= 0 ? Math.round(budget) : null,
+      weight: Math.max(0, num(cost.weight, 0)),
+    },
     exos: { ap: bool(exos.ap, false), mp: bool(exos.mp, false), range: bool(exos.range, false) },
     multiElement: bool(raw.multiElement, false),
     stats,

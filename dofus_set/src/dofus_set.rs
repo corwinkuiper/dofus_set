@@ -41,6 +41,7 @@ impl State {
     fn new_from_initial_equipment(
         equipment: [Option<ItemIndex>; 16],
         items: &Items,
+        average: bool,
     ) -> Result<State, OptimiseError> {
         let mut set = [None; 16];
         for (index, equipment) in equipment.iter().enumerate() {
@@ -62,7 +63,7 @@ impl State {
             characteristic_points: [0; 6],
             cached_totals: Characteristic::new(),
         };
-        let totals = state.item_stat_from_nothing(items);
+        let totals = state.item_stat_from_nothing(items, average);
         Ok(State {
             set: niche_optimised,
             characteristic_points: [0; 6],
@@ -184,6 +185,15 @@ impl State {
 
         violation_energy += (over_usage * 100) as f64;
 
+        if let Some(budget) = config.budget {
+            let over = config.cost(&self.set) - budget;
+            if over > 0. {
+                // Any overspend must be worse than what it bought; the slope leads back under.
+                violation_energy +=
+                    config.minimum_penalty() * (1. + 10. * over / budget.max(10_000.));
+            }
+        }
+
         if !config.minimums.is_empty() {
             let penalty = config.minimum_penalty();
             for &(stat, minimum) in &config.minimums {
@@ -287,7 +297,14 @@ impl State {
             element_iter.sum()
         };
 
+        let cost_energy = if config.cost_weight != 0. {
+            config.cost(&self.set) * config.cost_weight
+        } else {
+            0.
+        };
+
         -energy_non_element - energy_element - difference_energy - damage_energy
+            + cost_energy
             + self.restriction_energy(config, &stats, items, sets)
     }
 
@@ -300,22 +317,32 @@ impl State {
             .filter_map(move |item_id| item_id.get().map(|item_id| &items[item_id]))
     }
 
-    fn item_stat_from_nothing(&self, items: &Items) -> Characteristic {
+    fn item_stat_from_nothing(&self, items: &Items, average: bool) -> Characteristic {
         let mut stat = Characteristic::new();
 
         for item in self.items(items) {
-            stat += &item.stats;
+            stat += item.stats_for(average);
         }
 
         stat
     }
 
-    fn remove_item(&mut self, item: &Item) {
-        self.cached_totals -= &item.stats;
+    fn remove_item(&mut self, item: &Item, average: bool) {
+        self.cached_totals -= item.stats_for(average);
     }
 
-    fn add_item(&mut self, item: &Item) {
-        self.cached_totals += &item.stats;
+    fn add_item(&mut self, item: &Item, average: bool) {
+        self.cached_totals += item.stats_for(average);
+    }
+
+    /// Kamas to get this set's items, with those it started from free.
+    pub fn cost(&self, config: &Config) -> f64 {
+        config.cost(&self.set)
+    }
+
+    /// Whether the set costs more than the budget.
+    pub fn over_budget(&self, config: &Config) -> bool {
+        config.budget.is_some_and(|b| self.cost(config) > b)
     }
 
     pub fn stats(
@@ -436,8 +463,11 @@ impl<'a> Optimiser<'a> {
         initial_temperature: f64,
         items: &'a Items,
     ) -> Result<Optimiser<'a>, OptimiseError> {
-        let initial_state: State =
-            State::new_from_initial_equipment(config.initial_set.map(NicheItemIndex::get), items)?;
+        let initial_state: State = State::new_from_initial_equipment(
+            config.initial_set.map(NicheItemIndex::get),
+            items,
+            config.average_stats,
+        )?;
 
         let mut item_list: [Vec<ItemIndex>; 10] = Default::default();
 
@@ -448,6 +478,8 @@ impl<'a> Optimiser<'a> {
                 .iter()
                 .filter(|&x| items[*x].level <= config.max_level)
                 .filter(|&x| !banned_items.contains(x))
+                // With prices in use, an item nobody can buy or craft is out unless owned.
+                .filter(|&x| config.obtainable(*x))
                 .copied()
                 .collect();
         }
@@ -582,11 +614,12 @@ impl anneal::Anneal<State> for Optimiser<'_> {
                 }
             };
 
+            let average = self.config.average_stats;
             if let Some(old_item) = new_state.set[item_slot].get() {
-                new_state.remove_item(&self.items[old_item]);
+                new_state.remove_item(&self.items[old_item], average);
             }
             if let Some(item) = item {
-                new_state.add_item(&self.items[item]);
+                new_state.add_item(&self.items[item], average);
             }
 
             new_state.set[item_slot] = NicheItemIndex::new(item);
@@ -622,5 +655,127 @@ mod tests {
         assert_eq!(calculate_points_for_stat(150), 125);
         assert_eq!(calculate_points_for_stat(688), 322);
         assert_eq!(calculate_points_for_stat(1000), 400);
+    }
+
+    use dofus_items::{ItemData, ItemRecord, LocalisedString, Restriction};
+
+    /// Hats only: (id, AP at best, AP on average).
+    fn hats(list: &[(u32, i32, i32)]) -> Items {
+        Items::new(&ItemData {
+            version: "test".into(),
+            items: list
+                .iter()
+                .map(|&(id, best, average)| ItemRecord {
+                    id,
+                    name: LocalisedString::default(),
+                    type_name: LocalisedString::default(),
+                    kind: ItemType::Hat,
+                    level: 1,
+                    image: String::new(),
+                    set: None,
+                    stats: vec![(Stat::AP, best)],
+                    average_stats: (average != best).then(|| vec![(Stat::AP, average)]),
+                    recipe: vec![],
+                    conditions: Restriction::None,
+                })
+                .collect(),
+            sets: vec![],
+        })
+    }
+
+    fn config(items: &Items, owned_hat: Option<u32>, costs: Option<&[(u32, f64)]>) -> Config {
+        let mut weights = [0.; 51];
+        weights[Stat::AP as usize] = 100.;
+        let mut initial_set = [NicheItemIndex::NONE; 16];
+        initial_set[0] = NicheItemIndex::new(owned_hat.and_then(|id| items.find(id)));
+        Config {
+            max_level: 200,
+            weights,
+            targets: [None; 51],
+            minimums: vec![],
+            changable: vec![0],
+            ban_list: vec![],
+            exo_ap: false,
+            exo_mp: false,
+            exo_range: false,
+            multi_element: false,
+            initial_set,
+            changed_item_weight: 0.,
+            damaging_moves: vec![],
+            consider_characteristics: false,
+            average_stats: false,
+            costs: costs.map(|known| {
+                let mut c = vec![f64::INFINITY; items.len()];
+                for &(id, kamas) in known {
+                    c[items.find(id).unwrap().position()] = kamas;
+                }
+                c
+            }),
+            budget: None,
+            cost_weight: 0.,
+        }
+    }
+
+    fn best_hat(items: &Items, config: Config) -> Option<u32> {
+        let state = Optimiser::new(config, 1000., items)
+            .unwrap()
+            .optimise(20_000)
+            .unwrap();
+        let hat = state.set().next().flatten();
+        hat.map(|i| items[i].id)
+    }
+
+    #[test]
+    fn owned_items_are_free() {
+        let items = hats(&[(1, 1, 1), (2, 2, 2)]);
+        let config = config(&items, Some(1), Some(&[(1, 500.), (2, 300.)]));
+        let mut set = config.initial_set;
+        assert_eq!(config.cost(&set), 0.);
+        set[0] = NicheItemIndex::new(items.find(2));
+        assert_eq!(config.cost(&set), 300.);
+    }
+
+    #[test]
+    fn items_without_a_price_are_left_out() {
+        let items = hats(&[(1, 1, 1), (2, 2, 2)]);
+        assert_eq!(best_hat(&items, config(&items, None, None)), Some(2));
+        assert_eq!(
+            best_hat(&items, config(&items, None, Some(&[(1, 10.)]))),
+            Some(1)
+        );
+        // Unless it's owned.
+        assert_eq!(
+            best_hat(&items, config(&items, Some(2), Some(&[(1, 10.)]))),
+            Some(2)
+        );
+    }
+
+    #[test]
+    fn budget_is_kept_to() {
+        let items = hats(&[(1, 1, 1), (2, 2, 2)]);
+        let mut c = config(&items, None, Some(&[(1, 100.), (2, 1_000.)]));
+        c.budget = Some(500.);
+        assert_eq!(best_hat(&items, c), Some(1));
+    }
+
+    #[test]
+    fn cost_weight_trades_score_for_kamas() {
+        let items = hats(&[(1, 1, 1), (2, 2, 2)]);
+        // The second AP is worth 100; at 0.2 a kama, 900 more kamas costs 180.
+        let mut c = config(&items, None, Some(&[(1, 100.), (2, 1_000.)]));
+        c.cost_weight = 0.2;
+        assert_eq!(best_hat(&items, c.clone()), Some(1));
+        c.cost_weight = 0.05;
+        assert_eq!(best_hat(&items, c), Some(2));
+    }
+
+    #[test]
+    fn average_rolls_can_change_the_choice() {
+        // Hat 2 is better at its best roll, hat 1 on average.
+        let items = hats(&[(1, 2, 2), (2, 3, 1)]);
+        let mut c = config(&items, None, None);
+        assert_eq!(best_hat(&items, c.clone()), Some(2));
+        c.average_stats = true;
+        assert_eq!(best_hat(&items, c), Some(1));
     }
 }

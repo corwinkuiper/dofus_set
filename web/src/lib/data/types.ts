@@ -21,8 +21,12 @@ export interface ItemData {
     level: number;
     image: string;
     set?: number;
-    /** `[stat index, value]` pairs. */
+    /** `[stat index, value]` pairs, at the best roll. */
     stats: [number, number][];
+    /** The same at the average roll, when that differs. */
+    averageStats?: [number, number][];
+    /** `[ingredient id, quantity]` pairs, when it can be crafted. */
+    recipe?: [number, number][];
   }[];
   sets: { id: number; name: LocalisedString }[];
 }
@@ -43,6 +47,8 @@ export interface Item {
   image: string;
   characteristics: number[];
   set: ItemSet | null;
+  /** `[ingredient id, quantity]` pairs; empty when it can't be crafted. */
+  recipe: [number, number][];
 }
 
 export interface EngineSpell {
@@ -73,6 +79,14 @@ export interface OptimiseRequest {
   changedItemWeight: number;
   damagingMovesWeights: EngineSpell[];
   considerCharacteristics: boolean;
+  /** Score items at their average roll rather than their best. */
+  averageStats: boolean;
+  /** `[item id, kamas]` for items that can be had; null leaves cost out. */
+  itemCosts: [number, number][] | null;
+  /** Most kamas to spend, or null for no limit. */
+  budget: number | null;
+  /** Score lost per kama spent. */
+  costWeight: number;
   iterations: number;
   initialTemperature: number;
 }
@@ -100,4 +114,7 @@ export interface OptimiseResult {
   /** Stat indexes below their minimum. */
   unmetMinimums: number[];
   damagingMoveAverageBaseDamage: number[];
+  /** Kamas for the items not in the starting set (0 without prices; missing in older results). */
+  cost?: number;
+  overBudget?: boolean;
 }

@@ -74,6 +74,22 @@ pub fn parse(sources: &Sources) -> Result<ItemData, Error> {
             }
             let kind = item_kind(item.r#type.id?)?;
             let fr = equipment_fr.get(&id);
+            let rolls: Vec<_> = item
+                .effects
+                .iter()
+                .flatten()
+                .filter_map(stat_roll)
+                .collect();
+            let stats: Vec<_> = rolls
+                .iter()
+                .map(|r| (r.0, r.1))
+                .filter(|r| r.1 != 0)
+                .collect();
+            let average: Vec<_> = rolls
+                .iter()
+                .map(|r| (r.0, r.2))
+                .filter(|r| r.1 != 0)
+                .collect();
             Some(ItemRecord {
                 id,
                 name: localised(&item.name, fr.map(|f| f.name.as_str())),
@@ -82,11 +98,13 @@ pub fn parse(sources: &Sources) -> Result<ItemData, Error> {
                 level: item.level,
                 image: item.image_urls.icon.clone(),
                 set: item.parent_set.as_ref().and_then(|s| s.id),
-                stats: item
-                    .effects
+                average_stats: (average != stats).then_some(average),
+                stats,
+                recipe: item
+                    .recipe
                     .iter()
                     .flatten()
-                    .filter_map(stat_effect)
+                    .filter_map(|r| Some((r.item_ankama_id?, r.quantity)))
                     .collect(),
                 conditions: item
                     .conditions
@@ -274,18 +292,38 @@ pub const NON_STAT_EFFECTS: &[u32] = &[
 ];
 
 fn stat_effect(effect: &Effect) -> Option<(Stat, i32)> {
+    stat_roll(effect)
+        .map(|(stat, best, _)| (stat, best))
+        .filter(|s| s.1 != 0)
+}
+
+/// A stat with its best roll and its average roll. Crafted items roll each stat in its
+/// range ("7 to 10"); maluses run the other way ("-40 to -11"), and the best roll is
+/// always the larger number. Zero rolls are kept here so rolls line up with effects.
+fn stat_roll(effect: &Effect) -> Option<(Stat, i32, i32)> {
     if effect.r#type.is_active {
         // Weapon hits, not stats.
         return None;
     }
     let stat = effect_stat(effect.r#type.id?)?;
-    // A range like "7 to 10" counts as its maximum.
-    let value = if effect.ignore_int_max {
-        effect.int_minimum
+    if effect.ignore_int_max {
+        return (effect.int_minimum != 0).then_some((stat, effect.int_minimum, effect.int_minimum));
+    }
+    let (low, high) = (
+        effect.int_minimum.min(effect.int_maximum),
+        effect.int_minimum.max(effect.int_maximum),
+    );
+    (low != 0 || high != 0).then_some((stat, high, half_to_even(low + high)))
+}
+
+/// `sum / 2`, with halves going to the even neighbour so averages aren't biased up or down.
+fn half_to_even(sum: i32) -> i32 {
+    let floor = sum.div_euclid(2);
+    if sum.rem_euclid(2) == 0 || floor % 2 == 0 {
+        floor
     } else {
-        effect.int_maximum
-    };
-    (value != 0).then_some((stat, value))
+        floor + 1
+    }
 }
 
 /// The stat a condition element checks. Conditions on things the optimiser
@@ -372,7 +410,15 @@ struct Equipment {
     image_urls: ImageUrls,
     effects: Option<Vec<Effect>>,
     parent_set: Option<Named>,
+    recipe: Option<Vec<Ingredient>>,
     conditions: Option<ConditionNode>,
+}
+
+#[derive(Deserialize)]
+struct Ingredient {
+    #[serde(default, deserialize_with = "lenient_id")]
+    item_ankama_id: Option<u32>,
+    quantity: u32,
 }
 
 #[derive(Deserialize)]
@@ -448,9 +494,12 @@ mod tests {
          {"int_minimum": 1, "int_maximum": 0, "type": {"name": "AP", "id": 12, "is_active": false}, "ignore_int_max": true},
          {"int_minimum": 7, "int_maximum": 10, "type": {"name": "Strength", "id": 45, "is_active": false}, "ignore_int_max": false},
          {"int_minimum": -20, "int_maximum": 0, "type": {"name": "Vitality", "id": 9, "is_active": false}, "ignore_int_max": true},
-         {"int_minimum": 5, "int_maximum": 9, "type": {"name": "Neutral damage", "id": 195, "is_active": true}, "ignore_int_max": false}
+         {"int_minimum": 5, "int_maximum": 9, "type": {"name": "Neutral damage", "id": 195, "is_active": true}, "ignore_int_max": false},
+         {"int_minimum": -40, "int_maximum": -11, "type": {"name": "Chance", "id": 22, "is_active": false}, "ignore_int_max": false},
+         {"int_minimum": 0, "int_maximum": -10, "type": {"name": "Dodge", "id": 59, "is_active": false}, "ignore_int_max": false}
        ],
        "parent_set": {"id": 6, "name": "Jellix Set"},
+       "recipe": [{"item_ankama_id": 303, "item_subtype": "resources", "quantity": 3}, {"item_ankama_id": 2470, "item_subtype": "equipment", "quantity": 1}],
        "conditions": {"is_operand": false, "relation": "and", "children": [
          {"is_operand": true, "condition": {"operator": "<", "int_value": 12, "element": {"name": "AP", "id": 12}}},
          {"is_operand": false, "relation": "or", "children": [
@@ -499,8 +548,35 @@ mod tests {
         assert_eq!(gelano.set, Some(6));
         assert_eq!(
             gelano.stats,
-            vec![(Stat::AP, 1), (Stat::Strength, 10), (Stat::Vitality, -20)],
-            "uses the top of ranges, keeps negatives, skips weapon hits"
+            vec![
+                (Stat::AP, 1),
+                (Stat::Strength, 10),
+                (Stat::Vitality, -20),
+                (Stat::Chance, -11)
+            ],
+            "uses the best of ranges, keeps negatives, skips weapon hits"
+        );
+        assert_eq!(
+            gelano.average_stats.as_deref(),
+            Some(
+                &[
+                    (Stat::AP, 1),
+                    (Stat::Strength, 8),
+                    (Stat::Vitality, -20),
+                    (Stat::Chance, -26),
+                    (Stat::Dodge, -5)
+                ][..]
+            ),
+            "ranges average to their middle, halves to the even neighbour"
+        );
+        assert_eq!(gelano.recipe, vec![(303, 3), (2470, 1)]);
+    }
+
+    #[test]
+    fn halves_go_to_even() {
+        assert_eq!(
+            [17, 19, -51, -53, 20].map(half_to_even),
+            [8, 10, -26, -26, 10]
         );
     }
 

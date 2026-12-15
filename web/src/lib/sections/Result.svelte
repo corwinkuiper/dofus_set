@@ -7,6 +7,7 @@
   import { CHARACTERISTIC_POINTS, formatStat, STAT_GROUPS, statIcon, statIndex, statLabel } from "#lib/data/stats.ts";
   import type { Item, OptimiseResult } from "#lib/data/types.ts";
   import { catalogue } from "#lib/state/catalogue.svelte.ts";
+  import { pricing } from "#lib/state/pricing.svelte.ts";
   import { requestKey, runner } from "#lib/state/runner.svelte.ts";
   import { store } from "#lib/state/store.svelte.ts";
   import { toasts } from "#lib/state/toast.svelte.ts";
@@ -34,6 +35,26 @@
   /** The result's items, looked up in the current item data. */
   let items = $derived(result && catalogue.ready ? result.items.map((id) => catalogue.get(id)) : []);
   let unmetItems = $derived(items.flatMap((item, slot) => (item && result!.unmetConditions?.[slot] ? [item] : [])));
+
+  const kamas = (n: number) => Math.round(n).toLocaleString("en").replace(/,/g, " ");
+
+  /**
+   * Items to get, with how and for how much: those not already in the equipment (which
+   * are owned, so free; one each, as the optimiser counts them).
+   */
+  let shopping = $derived.by(() => {
+    if (!result || !build.cost.enabled) return [];
+    const owned = build.slots.flatMap((s) => (s ? [s.item] : []));
+    return items.flatMap((item, slot) => {
+      if (!item) return [];
+      const at = owned.indexOf(item.id);
+      if (at >= 0) {
+        owned.splice(at, 1);
+        return [];
+      }
+      return [{ slot, item, cost: pricing.costs.get(item.id) }];
+    });
+  });
 
   function delta(stat: number) {
     if (!previous || !result) return 0;
@@ -133,9 +154,12 @@
                 {statLabel(stat)}: {result.overallCharacteristics[stat]} (min {rowsByStat.get(stat)?.min ?? "?"})
               </li>
             {/each}
-            {#each unmetItems as item (item.id)}
+            {#each unmetItems as item, i (i)}
               <li>{item.name[lang]}: conditions not met</li>
             {/each}
+            {#if result.overBudget}
+              <li>Costs {kamas(result.cost ?? 0)} kamas, over the budget of {kamas(build.cost.budget ?? 0)}</li>
+            {/if}
           </ul>
         </div>
       </div>
@@ -182,6 +206,34 @@
         {/each}
       </div>
     {/each}
+
+    {#if build.cost.enabled && result.cost !== undefined}
+      <div class="cost">
+        <h3>
+          Cost <span class="num total">{kamas(result.cost)} kamas</span>
+          {#if build.cost.budget !== null}<span class="muted small">of {kamas(build.cost.budget)} budget</span>{/if}
+        </h3>
+        {#if shopping.length === 0}
+          <p class="muted small">Nothing to buy: you have every item equipped.</p>
+        {:else}
+          <ul class="list">
+            {#each shopping as { slot, item, cost } (slot)}
+              <li>
+                <span>{item.name[lang]}</span>
+                <span class="num">
+                  {#if cost}
+                    <span class="muted small">{cost.how === "buy" ? "buy" : "craft"}</span>
+                    {kamas(cost.kamas)}
+                  {:else}
+                    <span class="muted small">no price now</span>
+                  {/if}
+                </span>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
+    {/if}
 
     <div class="columns">
       <div>
@@ -272,6 +324,20 @@
 </section>
 
 <style>
+  .cost {
+    margin-top: 14px;
+  }
+
+  .cost h3 {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .cost .total {
+    color: var(--accent);
+  }
+
   .result {
     display: grid;
     gap: 14px;

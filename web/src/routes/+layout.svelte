@@ -11,6 +11,7 @@
   const links = [
     { href: resolve("/"), label: "Set optimiser" },
     { href: resolve("/cost"), label: "Item costs" },
+    { href: resolve("/prices"), label: "Prices" },
   ];
 </script>
 

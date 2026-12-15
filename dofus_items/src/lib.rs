@@ -80,7 +80,14 @@ pub struct ItemRecord {
     pub image: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub set: Option<u32>,
+    /// Each stat at its best roll.
     pub stats: Vec<(Stat, i32)>,
+    /// Each stat at its average roll (what crafting gives on average), when that differs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub average_stats: Option<Vec<(Stat, i32)>>,
+    /// `(ingredient id, quantity)`: what crafting it takes, if it can be crafted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recipe: Vec<(u32, u32)>,
     #[serde(default, skip_serializing_if = "Restriction::is_none")]
     pub conditions: Restriction,
 }
@@ -103,6 +110,11 @@ pub struct ItemIndex(usize);
 impl ItemIndex {
     pub fn new_from_id(id: usize) -> Self {
         ItemIndex(id)
+    }
+
+    /// Position in [`Items`], for tables indexed by item.
+    pub fn position(self) -> usize {
+        self.0
     }
 }
 
@@ -144,7 +156,10 @@ pub struct Item {
     pub id: u32,
     pub name: LocalisedString,
     pub item_type: ItemType,
+    /// Every stat at its best roll.
     pub stats: Characteristic,
+    /// Every stat at its average roll.
+    pub average_stats: Characteristic,
     pub level: i32,
     pub set_id: Option<SetIndex>,
     pub restriction: Restriction,
@@ -213,6 +228,9 @@ impl Items {
                     name: record.name.clone(),
                     item_type: record.kind,
                     stats: Characteristic::from_pairs(&record.stats),
+                    average_stats: Characteristic::from_pairs(
+                        record.average_stats.as_deref().unwrap_or(&record.stats),
+                    ),
                     level: record.level,
                     set_id: record.set.and_then(|id| set_by_id.get(&id).copied()),
                     restriction: record.conditions.clone(),
@@ -251,6 +269,18 @@ impl Items {
             .iter()
             .enumerate()
             .map(|(idx, item)| (ItemIndex(idx), item))
+    }
+}
+
+impl Item {
+    /// The item's stats at their average roll, or their best.
+    #[inline(always)]
+    pub fn stats_for(&self, average: bool) -> &Characteristic {
+        if average {
+            &self.average_stats
+        } else {
+            &self.stats
+        }
     }
 }
 
@@ -295,6 +325,8 @@ mod tests {
             image: String::new(),
             set,
             stats: vec![(Stat::Vitality, 10), (Stat::Vitality, 5)],
+            average_stats: None,
+            recipe: vec![],
             conditions: Restriction::None,
         }
     }

@@ -4,9 +4,10 @@ import type { Item, ItemData, ItemSet, Language } from "#lib/data/types.ts";
 import { engine } from "#lib/engine/pool.ts";
 
 /** Item data comes from dofusdu.de at runtime, so game updates show up without a new release. */
-const API = "https://api.dofusdu.de/dofus3/v1";
+export const API = "https://api.dofusdu.de/dofus3/v1";
 const CACHE = "dofus-set:item-data";
-const CACHE_KEY = "/item-data.json";
+// Changes whenever the engine's data format does, so older saved data isn't used.
+const CACHE_KEY = "/item-data-v2.json";
 const VERSION_HEADER = "x-game-version";
 /** Past this, use the saved data rather than wait on dofusdu.de. */
 const VERSION_TIMEOUT_MS = 5000;
@@ -128,6 +129,7 @@ class Catalogue {
         image: record.image,
         characteristics,
         set: (record.set !== undefined && sets.get(record.set)) || null,
+        recipe: record.recipe ?? [],
       };
       byId.set(item.id, item);
       return { item, en: normalise(item.name.en), fr: normalise(item.name.fr) };

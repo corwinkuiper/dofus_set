@@ -31,6 +31,18 @@ pub struct OptimiseRequest {
     pub iterations: i64,
     initial_temperature: f64,
     consider_characteristics: bool,
+    /// Score items at their average roll rather than their best.
+    #[serde(default)]
+    average_stats: bool,
+    /// `(item id, kamas)` for every item that can be bought or crafted. When given, items
+    /// left out can't be had (unless already in the set, which makes them free).
+    #[serde(default)]
+    item_costs: Option<Vec<(u32, f64)>>,
+    #[serde(default)]
+    budget: Option<f64>,
+    /// Score lost per kama spent.
+    #[serde(default)]
+    cost_weight: f64,
 }
 
 #[derive(Deserialize, Debug)]
@@ -67,6 +79,10 @@ pub struct OptimiseResponse {
     unmet_conditions: Vec<bool>,
     /// Stat indexes that are below their minimum.
     unmet_minimums: Vec<usize>,
+    /// Kamas to buy or craft the items not in the starting set (0 without prices).
+    cost: f64,
+    /// The cost is over the budget (which also makes the set not valid).
+    over_budget: bool,
     /// Characteristic points spent: vitality, wisdom, agility, chance, strength, intelligence.
     characteristics: Vec<i32>,
     damaging_move_average_base_damage: Vec<f64>,
@@ -131,6 +147,24 @@ pub fn start(
             })
             .collect(),
         consider_characteristics: request.consider_characteristics,
+        average_stats: request.average_stats,
+        costs: request.item_costs.as_ref().map(|known| {
+            let mut costs = vec![f64::INFINITY; items.len()];
+            for &(id, kamas) in known {
+                if let Some(idx) = items.find(id) {
+                    if kamas.is_finite() && kamas >= 0. {
+                        costs[idx.position()] = kamas;
+                    }
+                }
+            }
+            costs
+        }),
+        budget: request.budget.filter(|b| b.is_finite() && *b >= 0.),
+        cost_weight: if request.cost_weight.is_finite() {
+            request.cost_weight.max(0.)
+        } else {
+            0.
+        },
     };
 
     let optimiser = Optimiser::new(config, request.initial_temperature, items)?;
@@ -151,6 +185,8 @@ pub fn describe(run: &Run<'static>) -> OptimiseResponse {
             .unmet_conditions(config, &stats, items, &sets)
             .to_vec(),
         unmet_minimums: state.unmet_minimums(config, &stats),
+        cost: state.cost(config),
+        over_budget: state.over_budget(config),
         damaging_move_average_base_damage: config
             .damaging_moves
             .iter()
